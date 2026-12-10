@@ -1,0 +1,50 @@
+name: rilievo_disto
+description: App Flutter per rilievi con Leica DISTO (OCR automatico, dettatura vocale, mirino collimato ed export XLSX/CSV/ZIP).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  archive: ^3.6.1
+  camera: ^0.11.0+2
+  cloud_firestore: ^5.5.0
+  firebase_auth: ^5.3.3
+  firebase_core: ^3.8.0
+  geolocator: ^13.0.2
+  google_mlkit_text_recognition: ^0.14.0
+  google_sign_in: ^6.2.2
+  image: ^4.3.0
+  image_picker: ^1.1.2
+  path: ^1.9.0
+  path_provider: ^2.1.5
+  provider: ^6.1.2
+  share_plus: ^10.1.2
+  shared_preferences: ^2.3.3
+  speech_to_text: ^7.0.0
+  sqflite: ^2.4.1
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/img_hero_survey.jpg
+    - assets/images/img_empty_survey.jpg
+    - assets/images/img_app_icon_fg.png
+    - assets/images/leica_red_badge_icon.jpg
+    - assets/images/reticle_crosshair.png
+    - assets/firebase-applet-config.json
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/plus_jakarta_sans.ttf
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/jetbrains_mono.ttf

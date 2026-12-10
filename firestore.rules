@@ -1,0 +1,224 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCrosshairParams(p) {
+      return p is map &&
+        p.keys().hasAll(['xPct', 'yPct', 'scale', 'angleDeg']) &&
+        p.keys().hasOnly(['xPct', 'yPct', 'scale', 'angleDeg']) &&
+        p.xPct is number && p.xPct >= 0 && p.xPct <= 100 &&
+        p.yPct is number && p.yPct >= 0 && p.yPct <= 100 &&
+        p.scale is number && p.scale >= 0.2 && p.scale <= 3.0 &&
+        p.angleDeg is number && p.angleDeg >= -180 && p.angleDeg <= 180;
+    }
+
+    function isValidStation(st) {
+      return st is map &&
+        st.keys().hasAll(['name', 'height']) &&
+        st.keys().hasOnly(['name', 'height', 'planIndex', 'planParams']) &&
+        st.name is string && st.name.size() <= 160 &&
+        st.height is string && st.height.size() <= 32 &&
+        (!('planIndex' in st) || (st.planIndex is number && st.planIndex in [1, 2])) &&
+        (!('planParams' in st) || st.planParams == null || isValidCrosshairParams(st.planParams));
+    }
+
+    function isValidSurveyProject(data, userId, pathProjectId) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'projectTitle', 'surveyDateTime',
+          'startCoordinates', 'distoModel', 'status',
+          'createdAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'projectTitle', 'surveyDateTime',
+          'startCoordinates', 'instrumentHeight',
+          'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stations',
+          'distoModel', 'status', 'createdAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.projectId) &&
+        data.projectId == pathProjectId &&
+        data.projectTitle is string && data.projectTitle.size() <= 160 &&
+        data.surveyDateTime is string && data.surveyDateTime.size() <= 64 &&
+        data.startCoordinates is string && data.startCoordinates.size() <= 96 &&
+        (!('instrumentHeight' in data) || (data.instrumentHeight is string && data.instrumentHeight.size() <= 32)) &&
+        (!('station1' in data) || (data.station1 is string && data.station1.size() <= 160)) &&
+        (!('station1Height' in data) || (data.station1Height is string && data.station1Height.size() <= 32)) &&
+        (!('station2' in data) || (data.station2 is string && data.station2.size() <= 160)) &&
+        (!('station2Height' in data) || (data.station2Height is string && data.station2Height.size() <= 32)) &&
+        (!('station3' in data) || (data.station3 is string && data.station3.size() <= 160)) &&
+        (!('station3Height' in data) || (data.station3Height is string && data.station3Height.size() <= 32)) &&
+        (!('stations' in data) || (data.stations is list && data.stations.size() >= 1 && data.stations.size() <= 20 && isValidStation(data.stations[0]))) &&
+        data.distoModel is string && data.distoModel.size() <= 16 &&
+        data.distoModel in ['CLASSIC', 'D5'] &&
+        data.status is string && data.status.size() <= 16 &&
+        data.status in ['ACTIVE', 'CLOSED'] &&
+        data.createdAtMillis is number && data.createdAtMillis >= 0 &&
+        data.updatedAtMillis is number && data.updatedAtMillis >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSurveyPoint(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'localId', 'timestampMillis', 'distoModel',
+          'measure', 'fromPoint', 'toPoint', 'notes',
+          'refDaParams', 'refAParams', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'localId', 'timestampMillis', 'distoModel',
+          'measure', 'ha', 'hd', 'vd', 'fromPoint', 'toPoint', 'prismHeight', 'notes',
+          'planIndex', 'planParams', 'refDaNotes',
+          'refDaParams', 'refAParams', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        (!('projectId' in data) || isValidId(data.projectId)) &&
+        data.localId is number && data.localId >= 0 &&
+        data.timestampMillis is number && data.timestampMillis > 0 &&
+        data.distoModel is string && data.distoModel.size() <= 16 &&
+        data.distoModel in ['CLASSIC', 'D5'] &&
+        data.measure is string && data.measure.size() <= 32 &&
+        (!('ha' in data) || (data.ha is string && data.ha.size() <= 32)) &&
+        (!('hd' in data) || (data.hd is string && data.hd.size() <= 32)) &&
+        (!('vd' in data) || (data.vd is string && data.vd.size() <= 32)) &&
+        data.fromPoint is string && data.fromPoint.size() <= 200 &&
+        data.toPoint is string && data.toPoint.size() <= 200 &&
+        (!('prismHeight' in data) || (data.prismHeight is string && data.prismHeight.size() <= 32)) &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        (!('planIndex' in data) || (data.planIndex is number && data.planIndex in [1, 2])) &&
+        (!('planParams' in data) || data.planParams == null || isValidCrosshairParams(data.planParams)) &&
+        (!('refDaNotes' in data) || (data.refDaNotes is string && data.refDaNotes.size() <= 500)) &&
+        isValidCrosshairParams(data.refDaParams) &&
+        isValidCrosshairParams(data.refAParams) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSurveySettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'projectTitle', 'distoModel', 'isDarkTheme', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'activeProjectId', 'projectTitle', 'surveyDateTime',
+          'startCoordinates', 'instrumentHeight',
+          'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stations',
+          'distoModel', 'isDarkTheme', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        (!('activeProjectId' in data) || isValidId(data.activeProjectId)) &&
+        data.projectTitle is string && data.projectTitle.size() <= 160 &&
+        (!('surveyDateTime' in data) || (data.surveyDateTime is string && data.surveyDateTime.size() <= 64)) &&
+        (!('startCoordinates' in data) || (data.startCoordinates is string && data.startCoordinates.size() <= 96)) &&
+        (!('instrumentHeight' in data) || (data.instrumentHeight is string && data.instrumentHeight.size() <= 32)) &&
+        (!('station1' in data) || (data.station1 is string && data.station1.size() <= 160)) &&
+        (!('station1Height' in data) || (data.station1Height is string && data.station1Height.size() <= 32)) &&
+        (!('station2' in data) || (data.station2 is string && data.station2.size() <= 160)) &&
+        (!('station2Height' in data) || (data.station2Height is string && data.station2Height.size() <= 32)) &&
+        (!('station3' in data) || (data.station3 is string && data.station3.size() <= 160)) &&
+        (!('station3Height' in data) || (data.station3Height is string && data.station3Height.size() <= 32)) &&
+        (!('stations' in data) || (data.stations is list && data.stations.size() >= 1 && data.stations.size() <= 20 && isValidStation(data.stations[0]))) &&
+        data.distoModel is string && data.distoModel.size() <= 16 &&
+        data.distoModel in ['CLASSIC', 'D5'] &&
+        data.isDarkTheme is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow get: if isOwner(userId) && isValidId(projectId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) &&
+        isValidId(projectId) &&
+        isValidSurveyProject(incoming(), userId, projectId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(projectId) &&
+        isValidSurveyProject(incoming(), userId, projectId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'projectTitle', 'surveyDateTime', 'startCoordinates', 'instrumentHeight',
+          'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stations',
+          'distoModel', 'status', 'updatedAtMillis', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+
+    match /users/{userId}/surveyPoints/{pointId} {
+      allow get: if isOwner(userId) && isValidId(pointId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) &&
+        isValidId(pointId) &&
+        isValidSurveyPoint(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(pointId) &&
+        isValidSurveyPoint(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'projectId', 'distoModel', 'measure', 'ha', 'hd', 'vd',
+          'fromPoint', 'toPoint', 'prismHeight', 'notes',
+          'planIndex', 'planParams', 'refDaNotes', 'refDaParams', 'refAParams', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(pointId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(settingId) && settingId == 'preferences';
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isValidId(settingId) &&
+        settingId == 'preferences' &&
+        isValidSurveySettings(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(settingId) &&
+        settingId == 'preferences' &&
+        isValidSurveySettings(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeProjectId', 'projectTitle', 'surveyDateTime',
+          'startCoordinates', 'instrumentHeight',
+          'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stations',
+          'distoModel', 'isDarkTheme', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(settingId) && settingId == 'preferences';
+    }
+  }
+}

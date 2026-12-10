@@ -1,0 +1,8 @@
+{
+  "name": "Rilievo Nikon C100",
+  "description": "Imported from GitHub: filiappdev/RilievoDistoApp",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
