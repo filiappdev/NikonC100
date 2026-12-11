@@ -59,7 +59,20 @@ jobs:
         shell: bash
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 --decode > flutter_app/android/app/google-services.json
+            python3 -c '
+          import base64, json, os, re
+          raw = os.environ["GOOGLE_SERVICES_JSON_BASE64"].strip()
+          out_path = "flutter_app/android/app/google-services.json"
+          if raw.startswith("{"):
+            data = raw.encode("utf-8")
+          else:
+            cleaned = re.sub(r"\s+", "", raw)
+            cleaned += "=" * (-len(cleaned) % 4)
+            data = base64.b64decode(cleaned, validate=False)
+          json.loads(data.decode("utf-8"))
+          with open(out_path, "wb") as f:
+            f.write(data)
+          '
           fi
 
       - name: Install Flutter dependencies
