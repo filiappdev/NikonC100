@@ -192,12 +192,12 @@ class FirebaseSyncService {
           );
         case 'invalid-cert-hash':
           throw const FirebaseAuthFriendlyException(
-            'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.example.rilievo_disto.',
+            'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
           );
         default:
           if (e.code.contains('cert')) {
             throw const FirebaseAuthFriendlyException(
-              'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.example.rilievo_disto.',
+              'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
             );
           }
           throw FirebaseAuthFriendlyException(
@@ -220,11 +220,11 @@ class FirebaseSyncService {
           msg.contains('invalid_cert_hash') ||
           msg.contains('cert')) {
         throw const FirebaseAuthFriendlyException(
-          'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.example.rilievo_disto.',
+          'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
         );
       }
       throw FirebaseAuthFriendlyException(
-        'Accesso Google mobile non riuscito (${e.code}). Aggiungi SHA-1 e google-services.json su Firebase per com.example.rilievo_disto.',
+        'Accesso Google mobile non riuscito (${e.code}). Aggiungi SHA-1 e google-services.json su Firebase per com.filiappdev.app.rilievonic100.android.',
       );
     } catch (_) {
       throw const FirebaseAuthFriendlyException(

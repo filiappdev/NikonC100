@@ -26,6 +26,7 @@ import {
   signInWithGoogle,
   signOutFirebase,
   updateCloudSurveyPoint,
+  waitForFirestoreReachable,
 } from './firebase';
 import { renderBurnedCrosshairDataUrl } from './services/crosshairRenderer';
 import { extractTotalStationReading } from './services/distoOcrProcessor';
@@ -122,6 +123,7 @@ export function App() {
   const cloudProjectTimerRef = useRef<number | null>(null);
   const storageBootstrappedRef = useRef(false);
   const fromPointManualRef = useRef(false);
+  const skipNextCloudSettingsSyncRef = useRef(true);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
@@ -258,6 +260,7 @@ export function App() {
       ({ projects: loadedProjects, activeProject: loadedActive, allPoints: loadedPoints }) => {
         if (!active) return;
         storageBootstrappedRef.current = true;
+        skipNextCloudSettingsSyncRef.current = true;
         setProjects(loadedProjects);
         setActiveProjectId(loadedActive.id);
         setAllPoints(loadedPoints);
@@ -313,6 +316,14 @@ export function App() {
 
     async function syncFromCloud(uid: string) {
       try {
+        const reachable = await waitForFirestoreReachable();
+        if (!active) return;
+        if (!reachable) {
+          notifyMessage(
+            'Cloud Firestore non trovato su rilievo-nc100-app o offline: salvataggio attivo in locale.',
+          );
+          return;
+        }
         const [cloudSettings, cloudProjects, cloudPoints, localProjects, localPoints] =
           await Promise.all([
             loadCloudSettings(uid),
@@ -410,6 +421,7 @@ export function App() {
             setAllPoints(combinedPoints);
           }
           if (cloudSettings) {
+            skipNextCloudSettingsSyncRef.current = true;
             setSettings((prev) => ({
               ...prev,
               isDarkTheme: cloudSettings.isDarkTheme,
@@ -427,7 +439,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [authReady, authUser]);
+  }, [authReady, authUser, notifyMessage]);
 
   useEffect(() => {
     saveSurveySettings(settings);
@@ -438,6 +450,10 @@ export function App() {
     }
 
     if (authReady && authUser && storageBootstrappedRef.current) {
+      if (skipNextCloudSettingsSyncRef.current) {
+        skipNextCloudSettingsSyncRef.current = false;
+        return;
+      }
       if (cloudSettingsTimerRef.current !== null) {
         window.clearTimeout(cloudSettingsTimerRef.current);
       }

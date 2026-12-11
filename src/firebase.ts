@@ -19,7 +19,6 @@ import {
   getDocs,
   initializeFirestore,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -123,21 +122,52 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection(): Promise<void> {
-  if (!db) return;
+let firestoreReachable: boolean | null = null;
+let connectionCheckPromise: Promise<boolean> | null = null;
+
+async function testConnection(): Promise<boolean> {
+  if (!db) {
+    firestoreReachable = false;
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    firestoreReachable = true;
+    return true;
   } catch (error) {
     if (
       error instanceof Error &&
       error.message.includes('the client is offline')
     ) {
       console.error('Please check your Firebase configuration.');
+      firestoreReachable = false;
+      return false;
     }
+    // A server response such as permission-denied confirms Firestore is reachable.
+    firestoreReachable = true;
+    return true;
   }
 }
 
-void testConnection();
+export function waitForFirestoreReachable(): Promise<boolean> {
+  if (!db) return Promise.resolve(false);
+  if (firestoreReachable !== null) return Promise.resolve(firestoreReachable);
+  if (!connectionCheckPromise) {
+    connectionCheckPromise = testConnection();
+  }
+  return connectionCheckPromise;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    if (firestoreReachable === false) {
+      firestoreReachable = null;
+      connectionCheckPromise = testConnection();
+    }
+  });
+}
+
+void waitForFirestoreReachable();
 
 export function getGoogleAuthErrorMessage(error: unknown): string {
   const code =
@@ -150,7 +180,7 @@ export function getGoogleAuthErrorMessage(error: unknown): string {
 
   switch (code) {
     case 'auth/not-configured':
-      return 'Firebase non ancora configurato: collega il nuovo progetto rilievo-disto-app.';
+      return 'Firebase non ancora configurato: collega il nuovo progetto rilievo-nc100-app.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Accesso con Google annullato.';
@@ -218,36 +248,40 @@ function pointDocId(localId: number): string {
 }
 
 export async function loadCloudProjects(uid: string): Promise<SurveyProject[]> {
-  if (!db) return [];
+  if (!db || !(await waitForFirestoreReachable())) return [];
   const path = `users/${uid}/projects`;
   try {
     const q = query(
       collection(db, path),
       where('ownerId', '==', uid),
-      orderBy('updatedAtMillis', 'desc'),
       limit(100),
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      const status: ProjectStatus =
-        data.status === 'CLOSED' ? 'CLOSED' : 'ACTIVE';
-      return {
-        id: typeof data.projectId === 'string' ? data.projectId : d.id,
-        projectTitle: typeof data.projectTitle === 'string' ? data.projectTitle : '',
-        surveyDateTime:
-          typeof data.surveyDateTime === 'string' ? data.surveyDateTime : '',
-        startCoordinates:
-          typeof data.startCoordinates === 'string' ? data.startCoordinates : '',
-        stations: normalizeStations(data),
-        distoModel: (data.distoModel === 'D5' ? 'D5' : 'CLASSIC') as DistoModel,
-        plan1ImgPath: null,
-        plan2ImgPath: null,
-        status,
-        createdAtMillis: Number(data.createdAtMillis ?? Date.now()),
-        updatedAtMillis: Number(data.updatedAtMillis ?? Date.now()),
-      };
-    });
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const status: ProjectStatus =
+          data.status === 'CLOSED' ? 'CLOSED' : 'ACTIVE';
+        return {
+          id: typeof data.projectId === 'string' ? data.projectId : d.id,
+          projectTitle:
+            typeof data.projectTitle === 'string' ? data.projectTitle : '',
+          surveyDateTime:
+            typeof data.surveyDateTime === 'string' ? data.surveyDateTime : '',
+          startCoordinates:
+            typeof data.startCoordinates === 'string'
+              ? data.startCoordinates
+              : '',
+          stations: normalizeStations(data),
+          distoModel: (data.distoModel === 'D5' ? 'D5' : 'CLASSIC') as DistoModel,
+          plan1ImgPath: null,
+          plan2ImgPath: null,
+          status,
+          createdAtMillis: Number(data.createdAtMillis ?? Date.now()),
+          updatedAtMillis: Number(data.updatedAtMillis ?? Date.now()),
+        };
+      })
+      .sort((a, b) => b.updatedAtMillis - a.updatedAtMillis);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -257,7 +291,7 @@ export async function saveOrUpdateCloudProject(
   uid: string,
   project: SurveyProject,
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !(await waitForFirestoreReachable())) return;
   const safeProjId = sanitizeSafeId(project.id);
   const path = `users/${uid}/projects/${safeProjId}`;
   const cleanStations = sanitizeStations(project.stations);
@@ -301,7 +335,7 @@ export async function deleteCloudProject(
   projectId: string,
   pointIds: number[],
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !(await waitForFirestoreReachable())) return;
   const safeProjId = sanitizeSafeId(projectId);
   const projPath = `users/${uid}/projects/${safeProjId}`;
   try {
@@ -317,59 +351,64 @@ export async function deleteCloudProject(
 export async function loadCloudSurveyPoints(
   uid: string,
 ): Promise<SurveyPoint[]> {
-  if (!db) return [];
+  if (!db || !(await waitForFirestoreReachable())) return [];
   const path = `users/${uid}/surveyPoints`;
   try {
     const q = query(
       collection(db, path),
       where('ownerId', '==', uid),
-      orderBy('timestampMillis', 'asc'),
       limit(300),
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      const planIndex: PlanIndex = data.planIndex === 2 ? 2 : 1;
-      return {
-        id: Number(data.localId ?? 0),
-        projectId:
-          typeof data.projectId === 'string' && data.projectId
-            ? data.projectId
-            : 'proj_initial',
-        timestampMillis: Number(data.timestampMillis ?? Date.now()),
-        distoModel: data.distoModel === 'D5' ? 'D5' : 'CLASSIC',
-        measure: typeof data.measure === 'string' ? data.measure : '',
-        ha: typeof data.ha === 'string' ? data.ha : '',
-        hd:
-          typeof data.hd === 'string'
-            ? data.hd
-            : typeof data.measure === 'string'
-              ? data.measure
-              : '',
-        vd: typeof data.vd === 'string' ? data.vd : '',
-        screenImgPath: null,
-        fromPoint: typeof data.fromPoint === 'string' ? data.fromPoint : '',
-        toPoint: typeof data.toPoint === 'string' ? data.toPoint : '',
-        prismHeight:
-          typeof data.prismHeight === 'string' ? data.prismHeight : '',
-        notes: typeof data.notes === 'string' ? data.notes : '',
-        planIndex,
-        planParams: data.planParams
-          ? clampCrosshairParams(data.planParams as CrosshairParams)
-          : null,
-        refDaNotes: typeof data.refDaNotes === 'string' ? data.refDaNotes : '',
-        refDaImgPath: null,
-        refDaRawPath: null,
-        refDaParams: data.refDaParams
-          ? clampCrosshairParams(data.refDaParams as CrosshairParams)
-          : { ...DEFAULT_CROSSHAIR_PARAMS },
-        refAImgPath: null,
-        refARawPath: null,
-        refAParams: data.refAParams
-          ? clampCrosshairParams(data.refAParams as CrosshairParams)
-          : { ...DEFAULT_CROSSHAIR_PARAMS },
-      };
-    });
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const planIndex: PlanIndex = data.planIndex === 2 ? 2 : 1;
+        return {
+          id: Number(data.localId ?? 0),
+          projectId:
+            typeof data.projectId === 'string' && data.projectId
+              ? data.projectId
+              : 'proj_initial',
+          timestampMillis: Number(data.timestampMillis ?? Date.now()),
+          distoModel: (data.distoModel === 'D5' ? 'D5' : 'CLASSIC') as DistoModel,
+          measure: typeof data.measure === 'string' ? data.measure : '',
+          ha: typeof data.ha === 'string' ? data.ha : '',
+          hd:
+            typeof data.hd === 'string'
+              ? data.hd
+              : typeof data.measure === 'string'
+                ? data.measure
+                : '',
+          vd: typeof data.vd === 'string' ? data.vd : '',
+          screenImgPath: null,
+          fromPoint: typeof data.fromPoint === 'string' ? data.fromPoint : '',
+          toPoint: typeof data.toPoint === 'string' ? data.toPoint : '',
+          prismHeight:
+            typeof data.prismHeight === 'string' ? data.prismHeight : '',
+          notes: typeof data.notes === 'string' ? data.notes : '',
+          planIndex,
+          planParams: data.planParams
+            ? clampCrosshairParams(data.planParams as CrosshairParams)
+            : null,
+          refDaNotes: typeof data.refDaNotes === 'string' ? data.refDaNotes : '',
+          refDaImgPath: null,
+          refDaRawPath: null,
+          refDaParams: data.refDaParams
+            ? clampCrosshairParams(data.refDaParams as CrosshairParams)
+            : { ...DEFAULT_CROSSHAIR_PARAMS },
+          refAImgPath: null,
+          refARawPath: null,
+          refAParams: data.refAParams
+            ? clampCrosshairParams(data.refAParams as CrosshairParams)
+            : { ...DEFAULT_CROSSHAIR_PARAMS },
+        };
+      })
+      .sort((a, b) =>
+        a.timestampMillis !== b.timestampMillis
+          ? a.timestampMillis - b.timestampMillis
+          : a.id - b.id,
+      );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -379,7 +418,7 @@ export async function saveCloudSurveyPoint(
   uid: string,
   point: SurveyPoint,
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !(await waitForFirestoreReachable())) return;
   const docId = pointDocId(point.id);
   const path = `users/${uid}/surveyPoints/${docId}`;
   try {
@@ -414,7 +453,7 @@ export async function updateCloudSurveyPoint(
   uid: string,
   point: SurveyPoint,
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !(await waitForFirestoreReachable())) return;
   const docId = pointDocId(point.id);
   const path = `users/${uid}/surveyPoints/${docId}`;
   try {
@@ -445,7 +484,7 @@ export async function deleteCloudSurveyPoint(
   uid: string,
   localId: number,
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !(await waitForFirestoreReachable())) return;
   const docId = pointDocId(localId);
   const path = `users/${uid}/surveyPoints/${docId}`;
   try {
@@ -459,7 +498,7 @@ export async function clearCloudSurveyPoints(
   uid: string,
   pointIds: number[],
 ): Promise<void> {
-  if (!db || pointIds.length === 0) return;
+  if (!db || pointIds.length === 0 || !(await waitForFirestoreReachable())) return;
   const basePath = `users/${uid}/surveyPoints`;
   try {
     const batch = writeBatch(db);
@@ -475,7 +514,7 @@ export async function clearCloudSurveyPoints(
 export async function loadCloudSettings(
   uid: string,
 ): Promise<SurveySettings | null> {
-  if (!db) return null;
+  if (!db || !(await waitForFirestoreReachable())) return null;
   const path = `users/${uid}/settings/preferences`;
   try {
     const snap = await getDoc(doc(db, path));
@@ -505,7 +544,7 @@ export async function saveCloudSettings(
   uid: string,
   settings: SurveySettings,
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !(await waitForFirestoreReachable())) return;
   const path = `users/${uid}/settings/preferences`;
   try {
     const ref = doc(db, path);
