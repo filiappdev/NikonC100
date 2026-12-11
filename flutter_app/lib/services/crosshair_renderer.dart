@@ -241,7 +241,7 @@ void drawPlanMarkerOnCanvas(
     final cy = (h * params.yPct) / 100.0;
     final minSide = math.min(w, h);
     final reticleSize = minSide * 0.16 * params.scale;
-    final fontSize = (minSide * 0.025).clamp(11.0, 34.0);
+    final double fontSize = (minSide * 0.025).clamp(11.0, 34.0).toDouble();
     final padX = math.max(6.0, fontSize * 0.42);
     final padY = math.max(3.0, fontSize * 0.24);
     final maxTextW = math.max(60.0, w * 0.42);
@@ -268,8 +268,9 @@ void drawPlanMarkerOnCanvas(
     if (boxX + boxW > w - 4) {
       boxX = cx - gap - boxW;
     }
-    boxX = boxX.clamp(4.0, math.max(4.0, w - boxW - 4.0));
-    final boxY = (cy - boxH / 2.0).clamp(4.0, math.max(4.0, h - boxH - 4.0));
+    boxX = boxX.clamp(4.0, math.max(4.0, w - boxW - 4.0)).toDouble();
+    final double boxY =
+        (cy - boxH / 2.0).clamp(4.0, math.max(4.0, h - boxH - 4.0)).toDouble();
 
     final radius = Radius.circular(math.max(4.0, fontSize * 0.3));
     final rrect = RRect.fromRectAndRadius(
