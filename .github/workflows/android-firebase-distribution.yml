@@ -45,6 +45,7 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+          cache-dependency-path: "flutter_app/android/**/*.gradle*"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -53,10 +54,13 @@ jobs:
           cache: true
 
       - name: Restore optional google-services.json
-        if: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
-          echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > flutter_app/android/app/google-services.json
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 --decode > flutter_app/android/app/google-services.json
+          fi
 
       - name: Install Flutter dependencies
         working-directory: flutter_app
@@ -75,10 +79,12 @@ jobs:
 
       - name: Prepare release notes
         id: notes
+        env:
+          INPUT_RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
         shell: bash
         run: |
-          if [ -n "${{ github.event.inputs.release_notes }}" ]; then
-            NOTE="${{ github.event.inputs.release_notes }}"
+          if [ -n "$INPUT_RELEASE_NOTES" ]; then
+            NOTE="$INPUT_RELEASE_NOTES"
           else
             COMMIT_MSG=$(git log -1 --pretty=%s)
             NOTE="Build #${{ github.run_number }} (${GITHUB_SHA::7}) - ${COMMIT_MSG}"
