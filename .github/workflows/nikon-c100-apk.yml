@@ -117,7 +117,7 @@ jobs:
         with:
           appId: ${{ env.FIREBASE_APP_ID }}
           serviceCredentialsFileContent: ${{ env.CREDENTIAL_FILE_CONTENT }}
-          file: android/app/build/outputs/apk/release/app-release.apk
+          file: android/app/build/outputs/apk/release/app-release-unsigned.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
           releaseNotes: "Build #${{ github.run_number }} - Nikon C-100 Rilievo"
