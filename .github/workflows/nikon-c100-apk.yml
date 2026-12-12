@@ -42,15 +42,15 @@ jobs:
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
-            distribution: temurin
-            java-version: "21"
-            cache: gradle
-            cache-dependency-path: "android/**/*.gradle*"
-            uses: actions/setup-java@v4
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: "android/**/*.gradle*"
 
       - name: Sync Capacitor Android Project
         shell: bash
         run: |
+          set -e
           if [ ! -f "capacitor.config.json" ]; then
             node -e '
             const fs = require("fs");
@@ -63,13 +63,29 @@ jobs:
             fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
             '
           fi
-          if [ ! -d "android" ]; then
+
+          if [ ! -f "android/build.gradle" ] || [ ! -f "android/settings.gradle" ] || [ ! -f "android/variables.gradle" ]; then
+            echo "Progetto android/ assente o incompleto: rigenero con Capacitor preservando build.gradle, manifest e icone..."
+            mkdir -p /tmp/android_custom
+            [ -f "android/app/build.gradle" ] && cp android/app/build.gradle /tmp/android_custom/build.gradle
+            [ -f "android/app/src/main/AndroidManifest.xml" ] && cp android/app/src/main/AndroidManifest.xml /tmp/android_custom/AndroidManifest.xml
+            [ -d "android/app/src/main/res" ] && cp -r android/app/src/main/res /tmp/android_custom/res
+            rm -rf android
             npx cap add android
+            [ -f "/tmp/android_custom/build.gradle" ] && cp /tmp/android_custom/build.gradle android/app/build.gradle
+            [ -f "/tmp/android_custom/AndroidManifest.xml" ] && cp /tmp/android_custom/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+            [ -d "/tmp/android_custom/res" ] && cp -r /tmp/android_custom/res/* android/app/src/main/res/
+            rm -rf /tmp/android_custom
           fi
+
           if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
             tar -xzf node_modules/@capacitor/cli/assets/android-template.tar.gz -C android gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar
           fi
+
           npx cap sync android
+
+          echo "Contenuto android/:"
+          ls -la android
 
       - name: Restore optional google-services.json
         env:
@@ -95,10 +111,10 @@ jobs:
 
       - name: Decode Android Keystore & Configure Signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 || vars.ANDROID_KEYSTORE_BASE64 || vars.KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD || vars.ANDROID_KEYSTORE_PASSWORD || vars.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS || vars.ANDROID_KEY_ALIAS || vars.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD || vars.ANDROID_KEY_PASSWORD || vars.KEY_PASSWORD }}
         shell: bash
         run: |
           set -e
@@ -106,33 +122,33 @@ jobs:
           [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] && missing+=("ANDROID_KEYSTORE_BASE64")
           [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] && missing+=("ANDROID_KEYSTORE_PASSWORD")
           [ -z "${ANDROID_KEY_ALIAS:-}" ] && missing+=("ANDROID_KEY_ALIAS")
-          
+
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Secret GitHub mancanti o vuoti per firmare app-release.apk: ${missing[*]}"
             echo "Lunghezze rilevate -> BASE64:${#ANDROID_KEYSTORE_BASE64} STORE_PW:${#ANDROID_KEYSTORE_PASSWORD} ALIAS:${#ANDROID_KEY_ALIAS} KEY_PW:${#ANDROID_KEY_PASSWORD}"
-            echo "Verifica che siano in Settings > Secrets and variables > Actions > Repository secrets del repo in esecuzione."
+            echo "Verifica che siano in Settings > Secrets and variables > Actions > Repository secrets."
             exit 1
           fi
-          
+
           mkdir -p android/app
-          
+
           python3 - <<'PY'
           import base64, os, re
-          
+
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
           cleaned = re.sub(r"\s+", "", raw)
           cleaned += "=" * (-len(cleaned) % 4)
           keystore_bytes = base64.b64decode(cleaned, validate=False)
           if not keystore_bytes:
               raise SystemExit("ANDROID_KEYSTORE_BASE64 decodificato risulta vuoto.")
-          
+
           with open("android/app/release.keystore", "wb") as f:
               f.write(keystore_bytes)
-          
+
           store_pw = os.environ["ANDROID_KEYSTORE_PASSWORD"]
           alias = os.environ["ANDROID_KEY_ALIAS"]
           key_pw = os.environ.get("ANDROID_KEY_PASSWORD") or store_pw
-          
+
           def esc(val: str) -> str:
               return (
                   val.replace("\\", "\\\\")
@@ -141,7 +157,7 @@ jobs:
                   .replace(":", "\\:")
                   .replace("=", "\\=")
               )
-          
+
           props = "\n".join([
               "storeFile=release.keystore",
               f"storePassword={esc(store_pw)}",
@@ -154,7 +170,7 @@ jobs:
           with open("android/app/keystore.properties", "w", encoding="utf-8") as f:
               f.write(props)
           PY
-          
+
           keytool -list \
             -keystore android/app/release.keystore \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
@@ -163,24 +179,15 @@ jobs:
 
       - name: Build Signed Android Release APK via Gradle
         working-directory: android
+        shell: bash
         run: |
           set -e
-          if [ ! -f "gradle/wrapper/gradle-wrapper.properties" ]; then
-            if command -v gradle >/dev/null 2>&1; then
-              gradle wrapper --gradle-version 8.11.1 --distribution-type bin
-            else
-              mkdir -p gradle/wrapper
-              cat <<'EOF' > gradle/wrapper/gradle-wrapper.properties
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          EOF
-            fi
-          fi
+          test -f settings.gradle
+          test -f build.gradle
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --no-daemon
+          test -f app/build/outputs/apk/release/app-release.apk
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | head -n 12
 
       - name: List generated Android outputs
         run: find android/app/build/outputs -type f
@@ -192,16 +199,26 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-      - name: Upload APK to Firebase App Distribution
-        if: env.FIREBASE_APP_ID != '' && env.CREDENTIAL_FILE_CONTENT != ''
+      - name: Check optional Firebase App Distribution config
+        id: firebase_dist
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           CREDENTIAL_FILE_CONTENT: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
+        shell: bash
+        run: |
+          if [ -n "$FIREBASE_APP_ID" ] && [ -n "$CREDENTIAL_FILE_CONTENT" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK to Firebase App Distribution
+        if: steps.firebase_dist.outputs.enabled == 'true'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
-          appId: ${{ env.FIREBASE_APP_ID }}
-          serviceCredentialsFileContent: ${{ env.CREDENTIAL_FILE_CONTENT }}
-          file: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          appId: ${{ secrets.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
+          file: android/app/build/outputs/apk/release/app-release.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
           releaseNotes: "Build #${{ github.run_number }} - Nikon C-100 Rilievo"
@@ -210,4 +227,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f android/app/release.keystore android/keystore.properties
+          rm -f android/app/release.keystore android/keystore.properties android/app/keystore.properties
