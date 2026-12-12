@@ -65,7 +65,7 @@ jobs:
 
       - name: Restore optional google-services.json
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ env.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
@@ -99,7 +99,10 @@ jobs:
           retention-days: 14
 
       - name: Upload APK to Firebase App Distribution
-        if: ${{ env.FIREBASE_APP_ID != '' && env.CREDENTIAL_FILE_CONTENT != '' }}
+        if: env.FIREBASE_APP_ID != '' && env.CREDENTIAL_FILE_CONTENT != ''
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          CREDENTIAL_FILE_CONTENT: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
           appId: ${{ env.FIREBASE_APP_ID }}
@@ -107,4 +110,4 @@ jobs:
           file: android/app/build/outputs/apk/release/app-release.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
-          releaseNotes: ${{ inputs.release_notes || format('Build #{0} - Nikon C-100 Rilievo', github.run_number) }}
+          releaseNotes: "Build #${{ github.run_number }} - Nikon C-100 Rilievo"
