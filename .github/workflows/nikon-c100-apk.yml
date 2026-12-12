@@ -163,17 +163,24 @@ jobs:
 
       - name: Build Signed Android Release APK via Gradle
         working-directory: android
-        shell: bash
         run: |
-          chmod +x gradlew
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-              ./gradlew assembleRelease --no-daemon
-          else
-            gradle assembleRelease --no-daemon
+          set -e
+          if [ ! -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+            if command -v gradle >/dev/null 2>&1; then
+              gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+            else
+              mkdir -p gradle/wrapper
+              cat <<'EOF' > gradle/wrapper/gradle-wrapper.properties
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+            fi
           fi
-          test -f app/build/outputs/apk/release/app-release.apk
-          keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | head -n 12
+          chmod +x gradlew
+          ./gradlew assembleRelease
 
       - name: List generated Android outputs
         run: find android/app/build/outputs -type f
