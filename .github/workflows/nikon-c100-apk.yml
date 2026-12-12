@@ -90,8 +90,12 @@ jobs:
       - name: Build Android Release APK via Gradle
         working-directory: android
         run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+              ./gradlew assembleRelease
+          else
+            gradle assembleRelease
+          fi
 
       - name: Upload APK as GitHub Artifact
         uses: actions/upload-artifact@v4
