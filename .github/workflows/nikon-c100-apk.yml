@@ -98,11 +98,14 @@ jobs:
             gradle assembleRelease
           fi
 
+      - name: List generated Android outputs
+        run: find android/app/build/outputs -type f
+
       - name: Upload APK as GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
           name: nikon-c100-apk-${{ github.run_number }}
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/*.apk
           retention-days: 14
 
       - name: Upload APK to Firebase App Distribution
