@@ -1,4 +1,4 @@
-name: Build Nikon C-100 Android APK
+name: Build Nikon C-100 Signed Android APK
 
 on:
   push:
@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_notes:
-        description: "Questa e' una nuova release con nuove funzionalita"
+        description: "Note di rilascio"
         required: false
-        default: "Questa e' una nuova release con nuove funzionalita"
+        default: ""
 
 permissions:
   contents: read
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build_capacitor_apk:
-    name: Build Nikon C-100 Web & APK
+    name: Build Nikon C-100 Signed APK
     runs-on: ubuntu-latest
 
     steps:
@@ -39,30 +39,34 @@ jobs:
           npm install
           npm run build
 
-      - name: Set up Java 21
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
-            distribution: temurin
-            java-version: "21"
-            cache: gradle
-            cache-dependency-path: "android/**/*.gradle*"
-            uses: actions/setup-java@v4
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: "android/**/*.gradle*"
 
-      - name: Configure Capacitor & Add Android
+      - name: Sync Capacitor Android Project
+        shell: bash
         run: |
-          node -e '
-          const fs = require("fs");
-          const config = {
-            appId: "com.filiappdev.app.rilievonic100.android",
-            appName: "Nikon C-100 Rilievo",
-            webDir: "dist",
-            bundledWebRuntime: false
-          };
-          fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
-          '
-          npm install @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          if [ ! -f "capacitor.config.json" ]; then
+            node -e '
+            const fs = require("fs");
+            const config = {
+              appId: "com.filiappdev.app.rilievonic100.android",
+              appName: "Nikon C-100 Rilievo",
+              webDir: "dist",
+              bundledWebRuntime: false
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
+            '
+          fi
           if [ ! -d "android" ]; then
             npx cap add android
+          fi
+          if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
+            tar -xzf node_modules/@capacitor/cli/assets/android-template.tar.gz -C android gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar
           fi
           npx cap sync android
 
@@ -88,36 +92,114 @@ jobs:
           '
           fi
 
-      - name: Build Android Release APK via Gradle
-        working-directory: android
+      - name: Decode Android Keystore & Configure Signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-              ./gradlew assembleRelease
-          else
-            gradle assembleRelease
+          missing=()
+          [ -z "$ANDROID_KEYSTORE_BASE64" ] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "$ANDROID_KEYSTORE_PASSWORD" ] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "$ANDROID_KEY_ALIAS" ] && missing+=("ANDROID_KEY_ALIAS")
+
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Secret GitHub mancanti per firmare app-release.apk: ${missing[*]}"
+            echo "Aggiungi i Secret in Settings > Secrets and variables > Actions:"
+            echo "  - ANDROID_KEYSTORE_BASE64 (keystore .jks codificato in Base64)"
+            echo "  - ANDROID_KEYSTORE_PASSWORD"
+            echo "  - ANDROID_KEY_ALIAS"
+            echo "  - ANDROID_KEY_PASSWORD (opzionale se uguale a ANDROID_KEYSTORE_PASSWORD)"
+            exit 1
           fi
 
-      - name: List generated Android outputs
-        run: find android/app/build/outputs -type f
+          python3 - <<'PY'
+          import base64, os, re
 
-      - name: Upload APK as GitHub Artifact
+          raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
+          cleaned = re.sub(r"\s+", "", raw)
+          cleaned += "=" * (-len(cleaned) % 4)
+          keystore_bytes = base64.b64decode(cleaned, validate=False)
+          if not keystore_bytes:
+              raise SystemExit("ANDROID_KEYSTORE_BASE64 decodificato risulta vuoto.")
+
+          with open("android/app/release.keystore", "wb") as f:
+              f.write(keystore_bytes)
+
+          store_pw = os.environ["ANDROID_KEYSTORE_PASSWORD"]
+          alias = os.environ["ANDROID_KEY_ALIAS"]
+          key_pw = os.environ.get("ANDROID_KEY_PASSWORD") or store_pw
+
+          def esc(val: str) -> str:
+              return (
+                  val.replace("\\", "\\\\")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r")
+                  .replace(":", "\\:")
+                  .replace("=", "\\=")
+              )
+
+          props = "\n".join([
+              "storeFile=release.keystore",
+              f"storePassword={esc(store_pw)}",
+              f"keyAlias={esc(alias)}",
+              f"keyPassword={esc(key_pw)}",
+              "",
+          ])
+          with open("android/keystore.properties", "w", encoding="utf-8") as f:
+              f.write(props)
+          PY
+
+          keytool -list \
+            -keystore android/app/release.keystore \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Keystore decodificato e verificato con successo."
+
+      - name: Build Signed Android Release APK via Gradle
+        working-directory: android
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          test -f app/build/outputs/apk/release/app-release.apk
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | head -n 12
+
+      - name: Upload Signed APK as GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
           name: nikon-c100-apk-${{ github.run_number }}
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-      - name: Upload APK to Firebase App Distribution
-        if: env.FIREBASE_APP_ID != '' && env.CREDENTIAL_FILE_CONTENT != ''
+      - name: Check optional Firebase App Distribution config
+        id: firebase_dist
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           CREDENTIAL_FILE_CONTENT: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
+        shell: bash
+        run: |
+          if [ -n "$FIREBASE_APP_ID" ] && [ -n "$CREDENTIAL_FILE_CONTENT" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK to Firebase App Distribution
+        if: steps.firebase_dist.outputs.enabled == 'true'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
-          appId: ${{ env.FIREBASE_APP_ID }}
-          serviceCredentialsFileContent: ${{ env.CREDENTIAL_FILE_CONTENT }}
-          file: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          appId: ${{ secrets.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
+          file: android/app/build/outputs/apk/release/app-release.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
           releaseNotes: "Build #${{ github.run_number }} - Nikon C-100 Rilievo"
+
+      - name: Clean up temporary keystore files
+        if: always()
+        shell: bash
+        run: |
+          rm -f android/app/release.keystore android/keystore.properties

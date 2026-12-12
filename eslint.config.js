@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 import firebaseRulesPlugin from '@firebase/eslint-plugin-security-rules';
 
 export default tseslint.config(
-  { ignores: ['dist/**/*', 'node_modules/**/*', 'flutter_app/**/*'] },
+  { ignores: ['dist/**/*', 'node_modules/**/*', 'flutter_app/**/*', 'android/**/*'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
