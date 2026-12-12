@@ -60,7 +60,9 @@ jobs:
           fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
           '
           npm install @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
-          npx cap add android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Restore optional google-services.json
