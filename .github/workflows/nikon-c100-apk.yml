@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_notes:
-        description: "Note di rilascio"
+        description: "Questa e' una nuova release con nuove funzionalita"
         required: false
-        default: ""
+        default: "Questa e' una nuova release con nuove funzionalita"
 
 permissions:
   contents: read
@@ -39,13 +39,14 @@ jobs:
           npm install
           npm run build
 
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-          cache-dependency-path: "android/**/*.gradle*"
+            distribution: temurin
+            java-version: "21"
+            cache: gradle
+            cache-dependency-path: "android/**/*.gradle*"
+            uses: actions/setup-java@v4
 
       - name: Sync Capacitor Android Project
         shell: bash
@@ -163,37 +164,35 @@ jobs:
         shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+              ./gradlew assembleRelease --no-daemon
+          else
+            gradle assembleRelease --no-daemon
+          fi
           test -f app/build/outputs/apk/release/app-release.apk
           keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | head -n 12
 
-      - name: Upload Signed APK as GitHub Artifact
+      - name: List generated Android outputs
+        run: find android/app/build/outputs -type f
+
+      - name: Upload APK as GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
           name: nikon-c100-apk-${{ github.run_number }}
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-      - name: Check optional Firebase App Distribution config
-        id: firebase_dist
+      - name: Upload APK to Firebase App Distribution
+        if: env.FIREBASE_APP_ID != '' && env.CREDENTIAL_FILE_CONTENT != ''
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           CREDENTIAL_FILE_CONTENT: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
-        shell: bash
-        run: |
-          if [ -n "$FIREBASE_APP_ID" ] && [ -n "$CREDENTIAL_FILE_CONTENT" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload APK to Firebase App Distribution
-        if: steps.firebase_dist.outputs.enabled == 'true'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
-          appId: ${{ secrets.FIREBASE_APP_ID }}
-          serviceCredentialsFileContent: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
-          file: android/app/build/outputs/apk/release/app-release.apk
+          appId: ${{ env.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ env.CREDENTIAL_FILE_CONTENT }}
+          file: android/app/build/outputs/apk/release/app-release-unsigned.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
           releaseNotes: "Build #${{ github.run_number }} - Nikon C-100 Rilievo"
