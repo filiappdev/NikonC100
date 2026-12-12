@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_notes:
-        description: "Note di rilascio"
+        description: "Questa e' una nuova release con nuove funzionalita"
         required: false
-        default: ""
+        default: "Questa e' una nuova release con nuove funzionalita"
 
 permissions:
   contents: read
@@ -65,7 +65,7 @@ jobs:
 
       - name: Restore optional google-services.json
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
@@ -99,11 +99,11 @@ jobs:
           retention-days: 14
 
       - name: Upload APK to Firebase App Distribution
-        if: ${{ secrets.FIREBASE_APP_ID != '' && secrets.CREDENTIAL_FILE_CONTENT != '' }}
+        if: ${{ FIREBASE_APP_ID != '' && CREDENTIAL_FILE_CONTENT != '' }}
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
-          appId: ${{ secrets.FIREBASE_APP_ID }}
-          serviceCredentialsFileContent: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
+          appId: ${{ FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ CREDENTIAL_FILE_CONTENT }}
           file: android/app/build/outputs/apk/release/app-release.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
