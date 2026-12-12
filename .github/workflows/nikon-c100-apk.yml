@@ -95,44 +95,44 @@ jobs:
 
       - name: Decode Android Keystore & Configure Signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ env.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ env.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ env.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ env.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
+          set -e
           missing=()
-          [ -z "$ANDROID_KEYSTORE_BASE64" ] && missing+=("ANDROID_KEYSTORE_BASE64")
-          [ -z "$ANDROID_KEYSTORE_PASSWORD" ] && missing+=("ANDROID_KEYSTORE_PASSWORD")
-          [ -z "$ANDROID_KEY_ALIAS" ] && missing+=("ANDROID_KEY_ALIAS")
-
+          [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "${ANDROID_KEY_ALIAS:-}" ] && missing+=("ANDROID_KEY_ALIAS")
+          
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Secret GitHub mancanti per firmare app-release.apk: ${missing[*]}"
-            echo "Aggiungi i Secret in Settings > Secrets and variables > Actions:"
-            echo "  - ANDROID_KEYSTORE_BASE64 (keystore .jks codificato in Base64)"
-            echo "  - ANDROID_KEYSTORE_PASSWORD"
-            echo "  - ANDROID_KEY_ALIAS"
-            echo "  - ANDROID_KEY_PASSWORD (opzionale se uguale a ANDROID_KEYSTORE_PASSWORD)"
+            echo "::error::Secret GitHub mancanti o vuoti per firmare app-release.apk: ${missing[*]}"
+            echo "Lunghezze rilevate -> BASE64:${#ANDROID_KEYSTORE_BASE64} STORE_PW:${#ANDROID_KEYSTORE_PASSWORD} ALIAS:${#ANDROID_KEY_ALIAS} KEY_PW:${#ANDROID_KEY_PASSWORD}"
+            echo "Verifica che siano in Settings > Secrets and variables > Actions > Repository secrets del repo in esecuzione."
             exit 1
           fi
-
+          
+          mkdir -p android/app
+          
           python3 - <<'PY'
           import base64, os, re
-
+          
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
           cleaned = re.sub(r"\s+", "", raw)
           cleaned += "=" * (-len(cleaned) % 4)
           keystore_bytes = base64.b64decode(cleaned, validate=False)
           if not keystore_bytes:
               raise SystemExit("ANDROID_KEYSTORE_BASE64 decodificato risulta vuoto.")
-
+          
           with open("android/app/release.keystore", "wb") as f:
               f.write(keystore_bytes)
-
+          
           store_pw = os.environ["ANDROID_KEYSTORE_PASSWORD"]
           alias = os.environ["ANDROID_KEY_ALIAS"]
           key_pw = os.environ.get("ANDROID_KEY_PASSWORD") or store_pw
-
+          
           def esc(val: str) -> str:
               return (
                   val.replace("\\", "\\\\")
@@ -141,7 +141,7 @@ jobs:
                   .replace(":", "\\:")
                   .replace("=", "\\=")
               )
-
+          
           props = "\n".join([
               "storeFile=release.keystore",
               f"storePassword={esc(store_pw)}",
@@ -151,8 +151,10 @@ jobs:
           ])
           with open("android/keystore.properties", "w", encoding="utf-8") as f:
               f.write(props)
+          with open("android/app/keystore.properties", "w", encoding="utf-8") as f:
+              f.write(props)
           PY
-
+          
           keytool -list \
             -keystore android/app/release.keystore \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
