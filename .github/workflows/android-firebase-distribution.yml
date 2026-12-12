@@ -86,7 +86,7 @@ jobs:
       - name: Upload APK as GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rilievo-disto-apk-${{ github.run_number }}
+          name: nikon-c100-apk-${{ github.run_number }}
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 

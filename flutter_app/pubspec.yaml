@@ -1,5 +1,5 @@
-name: rilievo_disto
-description: App Flutter per rilievi con Leica DISTO (OCR automatico, dettatura vocale, mirino collimato ed export XLSX/CSV/ZIP).
+name: rilievo_nikon_c100
+description: App per rilievi topografici con Nikon C-100 (OCR display HA/HD/VD, planimetrie con pin blu/rossi, export XLSX con foto e DXF AC1009).
 publish_to: "none"
 version: 1.0.0+1
 

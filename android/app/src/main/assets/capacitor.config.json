@@ -1,0 +1,6 @@
+{
+	"appId": "com.filiappdev.app.rilievonic100.android",
+	"appName": "Nikon C-100 Rilievo",
+	"webDir": "dist",
+	"bundledWebRuntime": false
+}

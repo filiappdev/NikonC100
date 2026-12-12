@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nikon C-100 Rilievo</string>
+    <string name="title_activity_main">Nikon C-100 Rilievo</string>
+    <string name="package_name">com.filiappdev.app.rilievonic100.android</string>
+    <string name="custom_url_scheme">com.filiappdev.app.rilievonic100.android</string>
+</resources>
