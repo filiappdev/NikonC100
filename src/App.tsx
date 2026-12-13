@@ -1442,8 +1442,8 @@ export function App() {
         />
       </div>
 
-      {/* Compact / Medium Handheld Layout (< 1024px) */}
-      <div className="mx-auto flex max-w-[600px] flex-col gap-3 p-3 pb-24 lg:hidden">
+      {/* Compact / Handheld Native Mobile Layout (< 1024px) */}
+      <div className="flex flex-col gap-3 p-3 pt-safe pb-28 lg:hidden">
         <SurveyHeader
           projectTitle={activeProject.projectTitle}
           projectStatus={activeProject.status}
@@ -1479,106 +1479,131 @@ export function App() {
           onOpenSettings={handleOpenSettings}
         />
 
-        {selectedTab === 0 ? (
-          <CapturePane
-            draft={draft}
-            projectStatus={activeProject.status}
-            photoSource={photoSource}
-            plan1ImgPath={activeProject.plan1ImgPath}
-            plan2ImgPath={activeProject.plan2ImgPath}
-            hasLastToPoint={hasLastToPoint}
-            isOcrRunning={isOcrRunning}
-            listeningField={listeningField}
-            onOpenCameraForScreen={() => setActiveCameraMode('SCREEN_OCR')}
-            onPickScreenFromGallery={() => launchGallery('SCREEN')}
-            onRerunOcr={handleRerunOcr}
-            onRemoveScreenPhoto={() =>
-              setDraft((prev) => ({ ...prev, screenImgPath: null }))
-            }
-            onHaChanged={(ha) => setDraft((p) => ({ ...p, ha }))}
-            onHdChanged={(hd) => setDraft((p) => ({ ...p, hd, measure: hd }))}
-            onVdChanged={(vd) => setDraft((p) => ({ ...p, vd }))}
-            onFromPointChanged={(fromPoint) => {
-              fromPointManualRef.current = true;
-              setDraft((p) => ({ ...p, fromPoint }));
-            }}
-            onToPointChanged={(toPoint) => setDraft((p) => ({ ...p, toPoint }))}
-            onPrismHeightChanged={(prismHeight) =>
-              setDraft((p) => ({ ...p, prismHeight }))
-            }
-            onNotesChanged={(notes) => setDraft((p) => ({ ...p, notes }))}
-            onPlanIndexChanged={(planIndex) =>
-              setDraft((p) => ({
-                ...p,
-                planIndex,
-                planParams: p.planIndex === planIndex ? p.planParams : null,
-              }))
-            }
-            onOpenPlanMarkerEditor={handleOpenDraftPlanEditor}
-            onClearDraftPlanMarker={() =>
-              setDraft((p) => ({ ...p, planParams: null }))
-            }
-            onCopyLastToPoint={handleCopyLastToPoint}
-            onToggleVoice={handleToggleVoice}
-            onOpenCameraForRef={(isDa) =>
-              setActiveCameraMode(isDa ? 'REF_DA_CROSSHAIR' : 'REF_A_CROSSHAIR')
-            }
-            onPickRefFromGallery={(isDa) =>
-              launchGallery(isDa ? 'REF_DA' : 'REF_A')
-            }
-            onEditRefCrosshair={handleOpenCrosshairEditorForDraft}
-            onRemoveRefPhoto={handleRemoveDraftRefPhoto}
-            onPreviewPhoto={(path, title) => setPreviewPhoto({ path, title })}
-            onAddPoint={handleAddPoint}
-          />
-        ) : selectedTab === 1 ? (
-          <TableAndExportPane
-            points={points}
-            stations={activeProject.stations}
-            projectStatus={activeProject.status}
-            plan1ImgPath={activeProject.plan1ImgPath}
-            plan2ImgPath={activeProject.plan2ImgPath}
-            isExporting={isExporting}
-            onExport={handleExport}
-            onUpdatePoint={handleUpdatePoint}
-            onEditPointPlanMarker={handleOpenSavedPointPlanEditor}
-            onDeletePoint={handleDeletePoint}
-            onClearAll={handleClearAll}
-            onPreviewPhoto={(path, title) => setPreviewPhoto({ path, title })}
-          />
-        ) : (
-          <AccountSettingsView
-            user={headerUser}
-            isAuthBusy={isAuthBusy}
-            isDarkTheme={settings.isDarkTheme}
-            distoModel={settings.distoModel}
-            photoSource={photoSource}
-            pointsCount={points.length}
-            onSignIn={handleSignIn}
-            onSignOut={handleSignOut}
-            onToggleTheme={toggleDarkTheme}
-            onDistoModelChanged={setDistoModel}
-            onPhotoSourceChanged={setPhotoSource}
-          />
-        )}
+        {/* Tab Content View */}
+        <main className="space-y-4">
+          {selectedTab === 0 ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[#A8A29E]/30 bg-[#FAF9F6] p-3 shadow-xs dark:border-[#57534E]/40 dark:bg-[#1E1B18]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                      Stazione attiva
+                    </p>
+                    <p className="truncate text-xs font-bold text-[#1C1917] dark:text-[#F5F5F4]">
+                      {activeProject.stations[0]?.name.trim() || 'STAZIONE 1'} (Altezza: {activeProject.stations[0]?.height || '1.540'} m)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsProjectsModalOpen(true)}
+                    className="rounded-lg bg-[#EA580C]/10 px-2.5 py-1 text-xs font-bold text-[#EA580C] dark:bg-[#FB923C]/15 dark:text-[#FB923C]"
+                  >
+                    Modifica dati
+                  </button>
+                </div>
+              </div>
 
-        {selectedTab !== 2 && (
-          <ProjectsBottomBar
-            projectTitle={activeProject.projectTitle}
-            projectStatus={activeProject.status}
-            savedProjectsCount={projects.length}
-            onFinishProject={handleFinishProject}
-            onNewProject={handleCreateNewProject}
-            onEditOrOpenProjects={() => setIsProjectsModalOpen(true)}
-            onDeleteCurrentProject={() => void handleDeleteProjectById(activeProject.id)}
-          />
-        )}
+              <CapturePane
+                draft={draft}
+                projectStatus={activeProject.status}
+                photoSource={photoSource}
+                plan1ImgPath={activeProject.plan1ImgPath}
+                plan2ImgPath={activeProject.plan2ImgPath}
+                hasLastToPoint={hasLastToPoint}
+                isOcrRunning={isOcrRunning}
+                listeningField={listeningField}
+                onOpenCameraForScreen={() => setActiveCameraMode('SCREEN_OCR')}
+                onPickScreenFromGallery={() => launchGallery('SCREEN')}
+                onRerunOcr={handleRerunOcr}
+                onRemoveScreenPhoto={() =>
+                  setDraft((prev) => ({ ...prev, screenImgPath: null }))
+                }
+                onHaChanged={(ha) => setDraft((p) => ({ ...p, ha }))}
+                onHdChanged={(hd) => setDraft((p) => ({ ...p, hd, measure: hd }))}
+                onVdChanged={(vd) => setDraft((p) => ({ ...p, vd }))}
+                onFromPointChanged={(fromPoint) => {
+                  fromPointManualRef.current = true;
+                  setDraft((p) => ({ ...p, fromPoint }));
+                }}
+                onToPointChanged={(toPoint) => setDraft((p) => ({ ...p, toPoint }))}
+                onPrismHeightChanged={(prismHeight) =>
+                  setDraft((p) => ({ ...p, prismHeight }))
+                }
+                onNotesChanged={(notes) => setDraft((p) => ({ ...p, notes }))}
+                onPlanIndexChanged={(planIndex) =>
+                  setDraft((p) => ({
+                    ...p,
+                    planIndex,
+                    planParams: p.planIndex === planIndex ? p.planParams : null,
+                  }))
+                }
+                onOpenPlanMarkerEditor={handleOpenDraftPlanEditor}
+                onClearDraftPlanMarker={() =>
+                  setDraft((p) => ({ ...p, planParams: null }))
+                }
+                onCopyLastToPoint={handleCopyLastToPoint}
+                onToggleVoice={handleToggleVoice}
+                onOpenCameraForRef={(isDa) =>
+                  setActiveCameraMode(isDa ? 'REF_DA_CROSSHAIR' : 'REF_A_CROSSHAIR')
+                }
+                onPickRefFromGallery={(isDa) =>
+                  launchGallery(isDa ? 'REF_DA' : 'REF_A')
+                }
+                onEditRefCrosshair={handleOpenCrosshairEditorForDraft}
+                onRemoveRefPhoto={handleRemoveDraftRefPhoto}
+                onPreviewPhoto={(path, title) => setPreviewPhoto({ path, title })}
+                onAddPoint={handleAddPoint}
+              />
+            </div>
+          ) : selectedTab === 1 ? (
+            <div className="space-y-4">
+              <TableAndExportPane
+                points={points}
+                stations={activeProject.stations}
+                projectStatus={activeProject.status}
+                plan1ImgPath={activeProject.plan1ImgPath}
+                plan2ImgPath={activeProject.plan2ImgPath}
+                isExporting={isExporting}
+                onExport={handleExport}
+                onUpdatePoint={handleUpdatePoint}
+                onEditPointPlanMarker={handleOpenSavedPointPlanEditor}
+                onDeletePoint={handleDeletePoint}
+                onClearAll={handleClearAll}
+                onPreviewPhoto={(path, title) => setPreviewPhoto({ path, title })}
+              />
+
+              <ProjectsBottomBar
+                projectTitle={activeProject.projectTitle}
+                projectStatus={activeProject.status}
+                savedProjectsCount={projects.length}
+                onFinishProject={handleFinishProject}
+                onNewProject={handleCreateNewProject}
+                onEditOrOpenProjects={() => setIsProjectsModalOpen(true)}
+                onDeleteCurrentProject={() => void handleDeleteProjectById(activeProject.id)}
+              />
+            </div>
+          ) : (
+            <AccountSettingsView
+              user={headerUser}
+              isAuthBusy={isAuthBusy}
+              isDarkTheme={settings.isDarkTheme}
+              distoModel={settings.distoModel}
+              photoSource={photoSource}
+              pointsCount={points.length}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
+              onToggleTheme={toggleDarkTheme}
+              onDistoModelChanged={setDistoModel}
+              onPhotoSourceChanged={setPhotoSource}
+            />
+          )}
+        </main>
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navigazione principale"
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-[#A8A29E]/40 bg-[#FAF9F6] lg:hidden dark:border-[#57534E]/60 dark:bg-[#1E1B18]"
+        className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center border-t border-[#A8A29E]/30 bg-[#FAF9F6]/95 px-2 pb-safe backdrop-blur-md lg:hidden dark:border-[#57534E]/50 dark:bg-[#1E1B18]/95"
       >
         <button
           type="button"
