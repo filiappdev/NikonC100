@@ -128,7 +128,7 @@ service cloud.firestore {
           'startCoordinates', 'instrumentHeight',
           'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
           'stations',
-          'distoModel', 'isDarkTheme', 'updatedAt'
+          'distoModel', 'themePreference', 'isDarkTheme', 'updatedAt'
         ]) &&
         isValidId(data.ownerId) &&
         data.ownerId == userId &&
@@ -147,6 +147,7 @@ service cloud.firestore {
         (!('stations' in data) || (data.stations is list && data.stations.size() >= 1 && data.stations.size() <= 20 && isValidStation(data.stations[0]))) &&
         data.distoModel is string && data.distoModel.size() <= 16 &&
         data.distoModel in ['CLASSIC', 'D5'] &&
+        (!('themePreference' in data) || (data.themePreference is string && data.themePreference.size() <= 16 && data.themePreference in ['system', 'light', 'dark'])) &&
         data.isDarkTheme is bool &&
         data.updatedAt is timestamp;
     }
@@ -216,7 +217,7 @@ service cloud.firestore {
           'startCoordinates', 'instrumentHeight',
           'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
           'stations',
-          'distoModel', 'isDarkTheme', 'updatedAt'
+          'distoModel', 'themePreference', 'isDarkTheme', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(settingId) && settingId == 'preferences';
     }

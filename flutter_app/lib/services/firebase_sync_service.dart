@@ -64,15 +64,35 @@ class FirebaseSyncService {
 
       final FirebaseApp app;
       if (Firebase.apps.isNotEmpty) {
-        app = Firebase.app();
+        final existing = Firebase.app();
+        if (existing.options.projectId == projectId) {
+          app = existing;
+        } else {
+          app = Firebase.apps.any((a) => a.name == 'nikonC100')
+              ? Firebase.app('nikonC100')
+              : await Firebase.initializeApp(
+                  name: 'nikonC100',
+                  options: options,
+                );
+        }
       } else if (!kIsWeb) {
         FirebaseApp? nativeApp;
         try {
-          nativeApp = await Firebase.initializeApp();
+          final candidate = await Firebase.initializeApp();
+          if (candidate.options.projectId == projectId) {
+            nativeApp = candidate;
+          }
         } catch (_) {
           nativeApp = null;
         }
-        app = nativeApp ?? await Firebase.initializeApp(options: options);
+        if (nativeApp != null) {
+          app = nativeApp;
+        } else {
+          app = await Firebase.initializeApp(
+            name: Firebase.apps.isEmpty ? defaultFirebaseAppName : 'nikonC100',
+            options: options,
+          );
+        }
       } else {
         app = await Firebase.initializeApp(options: options);
       }
@@ -121,8 +141,8 @@ class FirebaseSyncService {
         return cred.user;
       }
 
-      // On Android & iOS use pure native GoogleSignIn (Google Play Services / ASWebAuthenticationSession),
-      // avoiding Firebase WebView/CustomTabs flows that trigger 'action not permitted'.
+      // On Android & iOS use native GoogleSignIn (Google Play Services / ASWebAuthenticationSession),
+      // avoiding embedded WebView flows that trigger Google 'action not permitted'.
       final googleSignIn = _createGoogleSignIn();
       try {
         await googleSignIn.signOut();
@@ -134,7 +154,7 @@ class FirebaseSyncService {
       final googleAuth = await googleUser.authentication;
       if (googleAuth.idToken == null && googleAuth.accessToken == null) {
         throw const FirebaseAuthFriendlyException(
-          'Token Google non disponibile: verifica google-services.json e client OAuth Android su Firebase.',
+          'Token Google non disponibile: verifica google-services.json e impronta SHA-1 su Firebase (rilievo-nc100-app).',
         );
       }
 
@@ -147,6 +167,9 @@ class FirebaseSyncService {
     } on FirebaseAuthFriendlyException {
       rethrow;
     } on FirebaseAuthException catch (e) {
+      if (kDebugMode) {
+        debugPrint('FirebaseAuthException (${e.code}): ${e.message}');
+      }
       switch (e.code) {
         case 'popup-closed-by-user':
         case 'cancelled-popup-request':
@@ -172,6 +195,9 @@ class FirebaseSyncService {
           );
       }
     } on PlatformException catch (e) {
+      if (kDebugMode) {
+        debugPrint('GoogleSignIn PlatformException (${e.code}): ${e.message}');
+      }
       final codeLower = e.code.toLowerCase();
       final msgLower = (e.message ?? '').toLowerCase();
       if (codeLower == 'sign_in_canceled' ||
@@ -195,9 +221,12 @@ class FirebaseSyncService {
       throw FirebaseAuthFriendlyException(
         'Accesso Google mobile non riuscito (${e.code}). Verifica SHA-1 e google-services.json su Firebase.',
       );
-    } catch (_) {
-      throw const FirebaseAuthFriendlyException(
-        'Accesso Google non riuscito. Riprova.',
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Unexpected Google Sign-In error: $e');
+      }
+      throw FirebaseAuthFriendlyException(
+        'Accesso Google non riuscito (${e.runtimeType}). Riprova.',
       );
     }
   }

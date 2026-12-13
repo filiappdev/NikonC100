@@ -28,13 +28,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 21
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
-          cache: gradle
-          cache-dependency-path: "flutter_app/android/**/*.gradle*"
+          java-version: "17"
 
       - name: Set up Flutter (Stable)
         uses: subosito/flutter-action@v2
@@ -42,28 +40,91 @@ jobs:
           channel: "stable"
           cache: true
 
-      - name: Restore optional google-services.json
+      - name: Restore & Validate google-services.json
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            python3 - <<'PY'
+          if [ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "::warning::Secret GOOGLE_SERVICES_JSON_BASE64 non impostato: l'APK verrà compilato comunque, ma per Google Sign-In su Android serve google-services.json di rilievo-nc100-app."
+            exit 0
+          fi
+
+          python3 - <<'PY'
           import base64, json, os, re
+
           raw = os.environ["GOOGLE_SERVICES_JSON_BASE64"].strip()
           out_path = "flutter_app/android/app/google-services.json"
+          cfg_path = "flutter_app/assets/firebase-applet-config.json"
+          expected_pkg = "com.filiappdev.app.rilievonic100.android"
+          expected_proj = "rilievo-nc100-app"
+
           if raw.startswith("{"):
-            data = raw.encode("utf-8")
+              data = raw.encode("utf-8")
           else:
-            cleaned = re.sub(r"\s+", "", raw)
-            cleaned += "=" * (-len(cleaned) % 4)
-            data = base64.b64decode(cleaned, validate=False)
-          json.loads(data.decode("utf-8"))
+              cleaned = re.sub(r"\s+", "", raw)
+              cleaned += "=" * (-len(cleaned) % 4)
+              data = base64.b64decode(cleaned, validate=False)
+
+          try:
+              parsed = json.loads(data.decode("utf-8"))
+          except Exception as exc:
+              print(f"::warning::GOOGLE_SERVICES_JSON_BASE64 non è un JSON valido ({exc}): file ignorato per non bloccare la build.")
+              raise SystemExit(0)
+
+          proj_id = (parsed.get("project_info") or {}).get("project_id", "")
+          clients = parsed.get("client") or []
+          matching_clients = [
+              c for c in clients
+              if ((c.get("client_info") or {}).get("android_client_info") or {}).get("package_name") == expected_pkg
+          ]
+
+          if not matching_clients:
+              found_pkgs = [
+                  ((c.get("client_info") or {}).get("android_client_info") or {}).get("package_name", "?")
+                  for c in clients
+              ]
+              print(
+                  f"::warning::GOOGLE_SERVICES_JSON_BASE64 ignorato perché contiene package {found_pkgs} "
+                  f"(atteso {expected_pkg} su progetto {expected_proj}). "
+                  "Scarica il nuovo google-services.json da Firebase Console per rilievo-nc100-app."
+              )
+              raise SystemExit(0)
+
+          if proj_id and proj_id != expected_proj:
+              print(f"::warning::google-services.json usa project_id={proj_id} (atteso {expected_proj}).")
+
           with open(out_path, "wb") as f:
-            f.write(data)
-          print("google-services.json ripristinato per rilievo-nc100-app.")
+              f.write(data)
+          print(f"google-services.json validato e ripristinato per {expected_pkg} ({proj_id}).")
+
+          web_client_id = ""
+          for c in matching_clients + clients:
+              for oc in (c.get("oauth_client") or []):
+                  if oc.get("client_type") == 3 and oc.get("client_id"):
+                      web_client_id = oc["client_id"]
+                      break
+              if web_client_id:
+                  break
+
+          if not web_client_id:
+              for c in matching_clients:
+                  svc = ((c.get("services") or {}).get("appinvite_service") or {}).get("other_platform_oauth_client") or []
+                  for oc in svc:
+                      if oc.get("client_type") == 3 and oc.get("client_id"):
+                          web_client_id = oc["client_id"]
+                          break
+
+          if web_client_id and os.path.exists(cfg_path):
+              with open(cfg_path, "r", encoding="utf-8") as f:
+                  cfg = json.load(f)
+              if not cfg.get("oAuthClientId"):
+                  cfg["oAuthClientId"] = web_client_id
+                  with open(cfg_path, "w", encoding="utf-8") as f:
+                      json.dump(cfg, f, indent=2)
+                      f.write("\n")
+                  print("Web OAuth Client ID sincronizzato in assets/firebase-applet-config.json.")
           PY
-          fi
 
       - name: Decode Android Keystore & Configure Signing
         env:
@@ -127,11 +188,21 @@ jobs:
               f.write(props)
           PY
 
-          keytool -list \
+          CERT_INFO=$(keytool -list -v \
             -keystore flutter_app/android/app/release.keystore \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "Keystore decodificato e verificato con successo."
+            -alias "$ANDROID_KEY_ALIAS")
+          SHA1=$(echo "$CERT_INFO" | grep -m1 "SHA1:" | sed 's/.*SHA1:[[:space:]]*//')
+          SHA256=$(echo "$CERT_INFO" | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//')
+          echo "Keystore verificato -> SHA1=$SHA1 SHA256=$SHA256"
+
+          {
+            echo "### Nikon C-100 Signing Certificate Fingerprints"
+            echo "- **Package**: \`com.filiappdev.app.rilievonic100.android\`"
+            echo "- **Firebase Project**: \`rilievo-nc100-app\`"
+            echo "- **SHA-1**: \`$SHA1\`"
+            echo "- **SHA-256**: \`$SHA256\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compute Incremental Timestamp Version & Build Flutter Release APK
         working-directory: flutter_app
@@ -148,6 +219,7 @@ jobs:
 
           flutter pub get
           flutter analyze --no-fatal-infos
+          flutter test
           flutter build apk --release \
             --build-number="$SAFE_CODE" \
             --build-name="$VERSION_NAME" \
@@ -180,6 +252,7 @@ jobs:
 
       - name: Upload APK to Firebase App Distribution
         if: steps.firebase_dist.outputs.enabled == 'true'
+        continue-on-error: true
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
           appId: ${{ secrets.FIREBASE_APP_ID }}
@@ -193,4 +266,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f flutter_app/android/app/release.keystore flutter_app/android/key.properties flutter_app/android/keystore.properties flutter_app/android/app/keystore.properties
+          rm -f flutter_app/android/app/release.keystore flutter_app/android/key.properties flutter_app/android/keystore.properties flutter_app/android/app/keystore.properties flutter_app/android/app/google-services.json

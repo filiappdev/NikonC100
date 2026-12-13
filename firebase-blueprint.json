@@ -270,6 +270,11 @@
           "enum": ["CLASSIC", "D5"],
           "maxLength": 16
         },
+        "themePreference": {
+          "type": "string",
+          "enum": ["system", "light", "dark"],
+          "maxLength": 16
+        },
         "isDarkTheme": {
           "type": "boolean"
         },

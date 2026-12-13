@@ -1,11 +1,9 @@
-import com.android.build.api.dsl.ApplicationExtension
 import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Properties
 import java.util.TimeZone
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -52,7 +50,7 @@ fun resolveTimestampVersionName(): String {
     return "1.0.${fmt.format(Date())}"
 }
 
-extensions.configure<ApplicationExtension> {
+android {
     namespace = "com.filiappdev.app.rilievonic100.android"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -62,12 +60,17 @@ extensions.configure<ApplicationExtension> {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17.toString()
+    }
+
     defaultConfig {
         applicationId = "com.filiappdev.app.rilievonic100.android"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = resolveIncrementalVersionCode()
         versionName = resolveTimestampVersionName()
+        multiDexEnabled = true
     }
 
     signingConfigs {
@@ -93,19 +96,9 @@ extensions.configure<ApplicationExtension> {
         release {
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

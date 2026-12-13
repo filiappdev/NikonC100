@@ -32,8 +32,8 @@ class VoiceDictationService {
     }
 
     await _speech.listen(
+      localeId: 'it_IT',
       listenOptions: SpeechListenOptions(
-        localeId: 'it_IT',
         listenMode: ListenMode.dictation,
         partialResults: false,
       ),
