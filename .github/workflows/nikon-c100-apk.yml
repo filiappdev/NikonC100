@@ -179,6 +179,8 @@ jobs:
 
       - name: Build Signed Android Release APK via Gradle
         working-directory: android
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         shell: bash
         run: |
           set -e

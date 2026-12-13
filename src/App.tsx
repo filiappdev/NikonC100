@@ -1310,7 +1310,7 @@ export function App() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[#ECEAE6] text-[#1C1917] dark:bg-[#141210] dark:text-[#F5F5F4]">
+    <div className="min-h-screen bg-[#ECEAE6] text-[#1C1917] pt-safe dark:bg-[#141210] dark:text-[#F5F5F4]">
       <input
         ref={fileInputRef}
         type="file"

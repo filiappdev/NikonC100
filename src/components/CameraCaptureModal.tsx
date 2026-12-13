@@ -40,6 +40,24 @@ export function CameraCaptureModal({
     mode === 'REF_DA_CROSSHAIR' || mode === 'REF_A_CROSSHAIR';
   const isPlanMode = mode === 'PLAN_1' || mode === 'PLAN_2';
 
+  // Handle Android native hardware back button via Capacitor App plugin
+  useEffect(() => {
+    let capListener: { remove: () => void } | null = null;
+    import('@capacitor/app').then(({ App }) => {
+      App.addListener('backButton', () => {
+        onClose();
+      }).then((listener: { remove: () => void }) => {
+        capListener = listener;
+      });
+    }).catch(() => {
+      // Capacitor App plugin not available in pure web browser
+    });
+
+    return () => {
+      capListener?.remove();
+    };
+  }, [onClose]);
+
   useEffect(() => {
     let stream: MediaStream | null = null;
     let cancelled = false;
@@ -207,7 +225,7 @@ export function CameraCaptureModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white pt-safe"
     >
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2 px-3 py-2.5">

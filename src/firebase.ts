@@ -3,9 +3,11 @@ import {
   Auth,
   browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -203,8 +205,31 @@ export async function signInWithGoogle(): Promise<User> {
     err.code = 'auth/not-configured';
     throw err;
   }
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (error: unknown) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    // If popup is blocked, unauthorized domain in WebView, or mobile app context, fallback to signInWithRedirect
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/unauthorized-domain' ||
+      /capacitor|cordova|android|iphone|ipad|ipod/i.test(navigator.userAgent)
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      // getRedirectResult will resolve on page reload
+      const res = await getRedirectResult(auth);
+      if (res && res.user) {
+        return res.user;
+      }
+    }
+    throw error;
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {
