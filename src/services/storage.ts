@@ -442,15 +442,20 @@ export async function clearAllSurveyPoints(): Promise<void> {
   }
 }
 
-const getDefaultSettings = (): SurveySettings => ({
-  isDarkTheme: false,
-  activeProjectId: undefined,
-  projectTitle: '',
-  surveyDateTime: formatLocalDateTimeInput(),
-  startCoordinates: '',
-  stations: [{ name: '', height: '' }],
-  distoModel: 'CLASSIC',
-});
+const getDefaultSettings = (): SurveySettings => {
+  const prefersDark =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return {
+    isDarkTheme: prefersDark,
+    activeProjectId: undefined,
+    projectTitle: '',
+    surveyDateTime: formatLocalDateTimeInput(),
+    startCoordinates: '',
+    stations: [{ name: '', height: '' }],
+    distoModel: 'CLASSIC',
+  };
+};
 
 export function loadSurveySettings(): SurveySettings {
   const defaults = getDefaultSettings();
