@@ -4,6 +4,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.Properties
 import java.util.TimeZone
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -60,17 +61,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "com.filiappdev.app.rilievonic100.android"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = resolveIncrementalVersionCode()
         versionName = resolveTimestampVersionName()
-        multiDexEnabled = true
     }
 
     signingConfigs {
@@ -99,6 +95,12 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
