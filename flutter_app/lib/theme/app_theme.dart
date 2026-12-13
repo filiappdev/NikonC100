@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'app_colors.dart';
 
 class AppTheme {
@@ -68,6 +69,54 @@ class AppTheme {
     );
   }
 
+  static InputDecorationTheme _inputTheme(ColorScheme scheme, Color outline) {
+    return InputDecorationTheme(
+      filled: true,
+      fillColor: scheme.surfaceContainerLow,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: outline.withValues(alpha: 0.45)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: outline.withValues(alpha: 0.45)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.8),
+      ),
+      isDense: true,
+    );
+  }
+
+  static NavigationBarThemeData _navBarTheme(ColorScheme scheme) {
+    return NavigationBarThemeData(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: scheme.surface,
+      elevation: 3,
+      height: 68,
+      indicatorColor: scheme.primaryContainer,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontFamily: fontSans,
+          fontSize: 11.5,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          color: selected ? scheme.primary : scheme.onSurfaceVariant,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          size: 22,
+          color: selected ? scheme.primary : scheme.onSurfaceVariant,
+        );
+      }),
+    );
+  }
+
   static ThemeData light() {
     const scheme = ColorScheme(
       brightness: Brightness.light,
@@ -100,12 +149,45 @@ class AppTheme {
         AppColors.lightOnSurface,
         AppColors.lightOnSurfaceVariant,
       ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.nikonTopBar,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 2,
+        centerTitle: false,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+      ),
+      navigationBarTheme: _navBarTheme(scheme),
+      inputDecorationTheme: _inputTheme(scheme, AppColors.lightOutline),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: AppColors.lightSurface,
+        surfaceTintColor: AppColors.lightSurface,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       cardTheme: CardThemeData(
         color: AppColors.lightSurface,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: AppColors.lightOutline.withValues(alpha: 0.45)),
+          side: BorderSide(color: AppColors.lightOutline.withValues(alpha: 0.35)),
         ),
       ),
     );
@@ -143,12 +225,45 @@ class AppTheme {
         AppColors.darkOnSurface,
         AppColors.darkOnSurfaceVariant,
       ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF4D5248),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 2,
+        centerTitle: false,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+      ),
+      navigationBarTheme: _navBarTheme(scheme),
+      inputDecorationTheme: _inputTheme(scheme, AppColors.darkOutline),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.darkSurface,
+        surfaceTintColor: AppColors.darkSurface,
+        showDragHandle: true,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       cardTheme: CardThemeData(
         color: AppColors.darkSurface,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: AppColors.darkOutline.withValues(alpha: 0.6)),
+          side: BorderSide(color: AppColors.darkOutline.withValues(alpha: 0.5)),
         ),
       ),
     );

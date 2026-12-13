@@ -1,151 +1,153 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import 'photo_preview_dialog.dart';
 
 class SurveyHeader extends StatefulWidget {
   const SurveyHeader({
     super.key,
     required this.projectTitle,
-    required this.projectStatus,
-    required this.savedProjectsCount,
     required this.surveyDateTime,
     required this.startCoordinates,
-    this.isLocating = false,
-    required this.distoModel,
+    required this.stations,
     required this.photoSource,
-    this.plan1ImgPath,
-    this.plan2ImgPath,
-    required this.isDarkTheme,
-    required this.userEmail,
-    this.userDisplayName,
-    this.userPhotoUrl,
-    this.isAuthBusy = false,
+    required this.plan1ImgPath,
+    required this.plan2ImgPath,
+    required this.projectStatus,
+    required this.isLocating,
     required this.onProjectTitleChanged,
     required this.onSurveyDateTimeChanged,
     required this.onRefreshSurveyDateTime,
     required this.onStartCoordinatesChanged,
-    required this.onCaptureCoordinates,
-    required this.onDistoModelChanged,
-    required this.onPhotoSourceChanged,
-    required this.onCapturePlan,
-    required this.onRemovePlan,
-    required this.onPreviewPhoto,
+    required this.onCaptureGps,
+    required this.onPhotoSourceSelected,
+    required this.onStationChanged,
+    required this.onAddStation,
+    required this.onRemoveStation,
+    required this.onOpenStationPlanPin,
+    required this.onLoadPlan1,
+    required this.onRemovePlan1,
+    required this.onLoadPlan2,
+    required this.onRemovePlan2,
     required this.onUnlockProject,
-    required this.onOpenProjectsManager,
-    required this.onToggleTheme,
-    required this.onSignIn,
-    required this.onSignOut,
-    required this.onOpenSettings,
   });
 
   final String projectTitle;
-  final ProjectStatus projectStatus;
-  final int savedProjectsCount;
   final String surveyDateTime;
   final String startCoordinates;
-  final bool isLocating;
-  final DistoModel distoModel;
+  final List<SurveyStation> stations;
   final PhotoSource photoSource;
   final String? plan1ImgPath;
   final String? plan2ImgPath;
-  final bool isDarkTheme;
-  final String? userEmail;
-  final String? userDisplayName;
-  final String? userPhotoUrl;
-  final bool isAuthBusy;
+  final ProjectStatus projectStatus;
+  final bool isLocating;
   final ValueChanged<String> onProjectTitleChanged;
   final ValueChanged<String> onSurveyDateTimeChanged;
   final VoidCallback onRefreshSurveyDateTime;
   final ValueChanged<String> onStartCoordinatesChanged;
-  final VoidCallback onCaptureCoordinates;
-  final ValueChanged<DistoModel> onDistoModelChanged;
-  final ValueChanged<PhotoSource> onPhotoSourceChanged;
-  final ValueChanged<int> onCapturePlan;
-  final ValueChanged<int> onRemovePlan;
-  final void Function(String path, String title) onPreviewPhoto;
+  final VoidCallback onCaptureGps;
+  final ValueChanged<PhotoSource> onPhotoSourceSelected;
+  final void Function(int index, {String? name, String? height}) onStationChanged;
+  final VoidCallback onAddStation;
+  final ValueChanged<int> onRemoveStation;
+  final ValueChanged<int> onOpenStationPlanPin;
+  final VoidCallback onLoadPlan1;
+  final VoidCallback onRemovePlan1;
+  final VoidCallback onLoadPlan2;
+  final VoidCallback onRemovePlan2;
   final VoidCallback onUnlockProject;
-  final VoidCallback onOpenProjectsManager;
-  final VoidCallback onToggleTheme;
-  final VoidCallback onSignIn;
-  final VoidCallback onSignOut;
-  final VoidCallback onOpenSettings;
 
   @override
   State<SurveyHeader> createState() => _SurveyHeaderState();
 }
 
 class _SurveyHeaderState extends State<SurveyHeader> {
-  late final TextEditingController _controller;
+  late final TextEditingController _titleController;
   late final TextEditingController _dateTimeController;
   late final TextEditingController _coordsController;
-
-  String _displayDateTime(String raw) => raw.replaceAll('T', ' ');
-
-  String _wireDateTime(String text) {
-    final trimmed = text.trim();
-    if (RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}').hasMatch(trimmed)) {
-      return trimmed.replaceFirst(' ', 'T');
-    }
-    return text;
-  }
-
-  Future<void> _pickDateTime() async {
-    if (widget.projectStatus == ProjectStatus.closed) return;
-    final normalized = _wireDateTime(widget.surveyDateTime);
-    final initial = DateTime.tryParse(normalized) ?? DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null || !mounted) return;
-    final picked = DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
-    );
-    widget.onSurveyDateTimeChanged(formatLocalDateTimeInput(picked));
-  }
+  final List<TextEditingController> _stationNameCtrls = [];
+  final List<TextEditingController> _stationHeightCtrls = [];
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.projectTitle);
-    _dateTimeController =
-        TextEditingController(text: _displayDateTime(widget.surveyDateTime));
+    _titleController = TextEditingController(text: widget.projectTitle);
+    _dateTimeController = TextEditingController(text: widget.surveyDateTime);
     _coordsController = TextEditingController(text: widget.startCoordinates);
+    _syncStationControllers();
+  }
+
+  void _syncStationControllers() {
+    final targetLen = widget.stations.length;
+    while (_stationNameCtrls.length < targetLen) {
+      final idx = _stationNameCtrls.length;
+      _stationNameCtrls.add(TextEditingController(text: widget.stations[idx].name));
+      _stationHeightCtrls
+          .add(TextEditingController(text: widget.stations[idx].height));
+    }
+    while (_stationNameCtrls.length > targetLen) {
+      _stationNameCtrls.removeLast().dispose();
+      _stationHeightCtrls.removeLast().dispose();
+    }
+    for (var i = 0; i < targetLen; i++) {
+      if (_stationNameCtrls[i].text != widget.stations[i].name) {
+        _stationNameCtrls[i].text = widget.stations[i].name;
+      }
+      if (_stationHeightCtrls[i].text != widget.stations[i].height) {
+        _stationHeightCtrls[i].text = widget.stations[i].height;
+      }
+    }
   }
 
   @override
   void didUpdateWidget(covariant SurveyHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.projectTitle != _controller.text) {
-      _controller.text = widget.projectTitle;
+    if (_titleController.text != widget.projectTitle) {
+      _titleController.text = widget.projectTitle;
     }
-    final displayDt = _displayDateTime(widget.surveyDateTime);
-    if (displayDt != _dateTimeController.text) {
-      _dateTimeController.text = displayDt;
+    if (_dateTimeController.text != widget.surveyDateTime) {
+      _dateTimeController.text = widget.surveyDateTime;
     }
-    if (widget.startCoordinates != _coordsController.text) {
+    if (_coordsController.text != widget.startCoordinates) {
       _coordsController.text = widget.startCoordinates;
     }
+    _syncStationControllers();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _titleController.dispose();
     _dateTimeController.dispose();
     _coordsController.dispose();
+    for (final c in _stationNameCtrls) {
+      c.dispose();
+    }
+    for (final c in _stationHeightCtrls) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _pickDateTimeNative(BuildContext context) async {
+    final parsed =
+        DateTime.tryParse(widget.surveyDateTime) ?? DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: parsed,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(2050),
+    );
+    if (date == null || !context.mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(parsed),
+    );
+    if (time == null) return;
+    final dt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    widget.onSurveyDateTimeChanged(formatLocalDateTimeInput(dt));
   }
 
   @override
@@ -153,767 +155,481 @@ class _SurveyHeaderState extends State<SurveyHeader> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isClosed = widget.projectStatus == ProjectStatus.closed;
+    final hasAnyPlan =
+        widget.plan1ImgPath != null || widget.plan2ImgPath != null;
 
     return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Stack(
-            children: [
-              Positioned.fill(
-                child: Container(color: const Color(0xFF1E1B18)),
-              ),
-              Positioned.fill(
-                child: Opacity(
-                  opacity: 0.32,
-                  child: Image.asset(
-                    'assets/images/img_hero_survey.jpg',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (isClosed) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.crosshairRed.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.crosshairRed.withValues(alpha: 0.35),
                   ),
                 ),
-              ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        const Color(0xFF1E1B18).withValues(alpha: 0.82),
-                        const Color(0xFF1E1B18).withValues(alpha: 0.55),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.leicaRed,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.leicaRed.withValues(alpha: 0.4),
-                            blurRadius: 10,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: Transform.scale(
-                          scale: 1.38,
-                          child: Image.asset(
-                            'assets/images/leica_red_badge_icon.jpg',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Text(
-                                'Leica',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontFamily: 'serif',
-                                  fontStyle: FontStyle.italic,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ),
+                    const Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: AppColors.crosshairRed,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Progetto chiuso in archivio (sola lettura).',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.crosshairRed,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Rilievo Disto',
-                            style: theme.textTheme.headlineSmall
-                                ?.copyWith(color: Colors.white),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            'OCR display, dettatura vocale e mirino collimato',
-                            style: theme.textTheme.bodyMedium
-                                ?.copyWith(color: const Color(0xFFD6D3D1)),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (widget.userEmail != null)
-                      PopupMenuButton<String>(
-                        tooltip: 'Account Google (${widget.userEmail})',
-                        onSelected: (value) {
-                          if (value == 'settings') {
-                            widget.onOpenSettings();
-                          } else if (value == 'switch') {
-                            widget.onSignIn();
-                          } else if (value == 'signout') {
-                            widget.onSignOut();
-                          }
-                        },
-                        itemBuilder: (ctx) => [
-                          PopupMenuItem<String>(
-                            enabled: false,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  widget.userDisplayName?.trim().isNotEmpty ==
-                                          true
-                                      ? widget.userDisplayName!
-                                      : 'Account Google',
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                Text(
-                                  widget.userEmail!,
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuDivider(),
-                          const PopupMenuItem<String>(
-                            value: 'settings',
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.settings_outlined),
-                              title: Text('Impostazioni e versione'),
-                            ),
-                          ),
-                          const PopupMenuItem<String>(
-                            value: 'switch',
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.switch_account_outlined),
-                              title: Text('Cambia account Google'),
-                            ),
-                          ),
-                          const PopupMenuItem<String>(
-                            value: 'signout',
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.logout,
-                                color: AppColors.crosshairRed,
-                              ),
-                              title: Text(
-                                'Disconnetti',
-                                style: TextStyle(color: AppColors.crosshairRed),
-                              ),
-                            ),
-                          ),
-                        ],
-                        child: Container(
-                          height: 40,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  CircleAvatar(
-                                    radius: 13,
-                                    backgroundColor: AppColors.distoOrange,
-                                    backgroundImage: (widget.userPhotoUrl !=
-                                                null &&
-                                            widget.userPhotoUrl!.isNotEmpty)
-                                        ? NetworkImage(widget.userPhotoUrl!)
-                                        : null,
-                                    child: (widget.userPhotoUrl == null ||
-                                            widget.userPhotoUrl!.isEmpty)
-                                        ? const Icon(
-                                            Icons.person,
-                                            size: 16,
-                                            color: Colors.white,
-                                          )
-                                        : null,
-                                  ),
-                                  Positioned(
-                                    right: -1,
-                                    bottom: -1,
-                                    child: Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF22C55E),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: const Color(0xFF1E1B18),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                Icons.keyboard_arrow_down,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      InkWell(
-                        onTap: widget.isAuthBusy ? null : widget.onSignIn,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          height: 40,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: widget.isAuthBusy
-                                    ? const SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        Icons.person,
-                                        color: Colors.white,
-                                        size: 15,
-                                      ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                widget.isAuthBusy ? 'Accesso...' : 'Accedi',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    IconButton(
-                      onPressed: widget.onOpenSettings,
-                      tooltip: 'Impostazioni account e versione app',
-                      icon: const Icon(
-                        Icons.settings_outlined,
-                        color: Colors.white,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: widget.onToggleTheme,
-                      tooltip: 'Cambia tema chiaro/scuro',
-                      icon: Icon(
-                        widget.isDarkTheme
-                            ? Icons.light_mode
-                            : Icons.dark_mode,
-                        color: Colors.white,
+                    TextButton.icon(
+                      onPressed: widget.onUnlockProject,
+                      icon: const Icon(Icons.lock_open_rounded, size: 15),
+                      label: const Text('Riapri'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.excelGreen,
+                        visualDensity: VisualDensity.compact,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: 12),
             ],
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            Row(
               children: [
-                if (isClosed) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.crosshairRed.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.crosshairRed.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.lock_outline,
-                          size: 16,
-                          color: AppColors.crosshairRed,
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Progetto chiuso in memoria.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.crosshairRed,
-                            ),
-                          ),
-                        ),
-                        FilledButton(
-                          onPressed: widget.onUnlockProject,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.crosshairRed,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            minimumSize: Size.zero,
-                          ),
-                          child: const Text(
-                            'Riapri',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Cantiere / Progetto',
-                      style: theme.textTheme.labelMedium,
-                    ),
-                    TextButton.icon(
-                      onPressed: widget.onOpenProjectsManager,
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: Icon(
-                        Icons.folder_open,
-                        size: 15,
-                        color: scheme.primary,
-                      ),
-                      label: Text(
-                        'Progetti (${widget.savedProjectsCount})',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: _controller,
-                  enabled: !isClosed,
-                  onChanged: widget.onProjectTitleChanged,
-                  decoration: InputDecoration(
-                    hintText: 'Es. Rilievo Facciata Sud - Lotto 2',
-                    prefixIcon: const Icon(Icons.architecture_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _dateTimeController,
-                        enabled: !isClosed,
-                        onChanged: (v) =>
-                            widget.onSurveyDateTimeChanged(_wireDateTime(v)),
-                        style: const TextStyle(
-                          fontFamily: 'JetBrainsMono',
-                          fontSize: 13,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Data e ora',
-                          hintText: '2026-12-08 09:30',
-                          prefixIcon: IconButton(
-                            onPressed: isClosed ? null : _pickDateTime,
-                            tooltip: 'Scegli data e ora',
-                            icon: const Icon(Icons.event_available_outlined,
-                                size: 20),
-                          ),
-                          suffixIcon: IconButton(
-                            onPressed:
-                                isClosed ? null : widget.onRefreshSurveyDateTime,
-                            tooltip: 'Imposta data e ora attuali',
-                            icon: const Icon(Icons.update, size: 20),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _coordsController,
-                        enabled: !isClosed,
-                        onChanged: widget.onStartCoordinatesChanged,
-                        style: const TextStyle(
-                          fontFamily: 'JetBrainsMono',
-                          fontSize: 13,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Coordinate GPS',
-                          hintText: '45.4642, 9.1900',
-                          prefixIcon:
-                              const Icon(Icons.location_on_outlined, size: 20),
-                          suffixIcon: IconButton(
-                            onPressed: (widget.isLocating || isClosed)
-                                ? null
-                                : widget.onCaptureCoordinates,
-                            tooltip: 'Acquisisci coordinate GPS',
-                            icon: widget.isLocating
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.my_location, size: 20),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                // Strumento row with checkmark + bold red on active selection
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'STRUMENTO',
-                      style: theme.textTheme.labelMedium,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: _RedCheckSegmented<DistoModel>(
-                        items: const [
-                          (DistoModel.classic, 'Classic'),
-                          (DistoModel.d5, 'D5'),
-                        ],
-                        selected: widget.distoModel,
-                        disabled: isClosed,
-                        onSelected: widget.onDistoModelChanged,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // Sorgente row: compact so Fotocamera never overflows right edge
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'SORGENTE',
-                      style: theme.textTheme.labelMedium,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: _RedCheckSegmented<PhotoSource>(
-                          items: const [
-                            (PhotoSource.camera, 'Fotocamera'),
-                            (PhotoSource.gallery, 'Galleria'),
-                          ],
-                          selected: widget.photoSource,
-                          compact: true,
-                          onSelected: widget.onPhotoSourceChanged,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _PlanimetriaHeaderRow(
-                  label: 'Carica planimetria 1',
-                  planNumber: 1,
-                  imagePath: widget.plan1ImgPath,
-                  photoSource: widget.photoSource,
-                  disabled: isClosed,
-                  onCapture: () => widget.onCapturePlan(1),
-                  onRemove: () => widget.onRemovePlan(1),
-                  onPreview: () {
-                    final p = widget.plan1ImgPath;
-                    if (p != null) widget.onPreviewPhoto(p, 'Planimetria 1');
-                  },
-                ),
-                const SizedBox(height: 6),
-                _PlanimetriaHeaderRow(
-                  label: 'Planimetria 2',
-                  planNumber: 2,
-                  imagePath: widget.plan2ImgPath,
-                  photoSource: widget.photoSource,
-                  disabled: isClosed,
-                  onCapture: () => widget.onCapturePlan(2),
-                  onRemove: () => widget.onRemovePlan(2),
-                  onPreview: () {
-                    final p = widget.plan2ImgPath;
-                    if (p != null) widget.onPreviewPhoto(p, 'Planimetria 2');
-                  },
+                Icon(Icons.business_rounded, size: 18, color: scheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'CANTIERE E STAZIONI',
+                  style: theme.textTheme.labelLarge,
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _titleController,
+              enabled: !isClosed,
+              onChanged: widget.onProjectTitleChanged,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Nome Cantiere / Progetto',
+                hintText: 'Es. Rilievo piazzale nord',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _dateTimeController,
+                    enabled: !isClosed,
+                    onChanged: widget.onSurveyDateTimeChanged,
+                    readOnly: true,
+                    onTap: isClosed ? null : () => _pickDateTimeNative(context),
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 13,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Data e ora rilievo',
+                      prefixIcon: const Icon(Icons.event_outlined, size: 18),
+                      suffixIcon: isClosed
+                          ? null
+                          : IconButton(
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                widget.onRefreshSurveyDateTime();
+                              },
+                              icon: const Icon(Icons.schedule, size: 18),
+                              tooltip: 'Imposta adesso',
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _coordsController,
+                    enabled: !isClosed,
+                    onChanged: widget.onStartCoordinatesChanged,
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 12.5,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Coordinate GPS inizio',
+                      hintText: 'Lat, Lon',
+                      prefixIcon: Icon(Icons.my_location_outlined, size: 18),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 46,
+                  child: FilledButton.tonalIcon(
+                    onPressed: (isClosed || widget.isLocating)
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            widget.onCaptureGps();
+                          },
+                    icon: widget.isLocating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.gps_fixed, size: 18),
+                    label: const Text('GPS'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  'SORGENTE FOTO:',
+                  style: theme.textTheme.labelMedium,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SegmentedButton<PhotoSource>(
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: PhotoSource.camera,
+                        icon: Icon(Icons.camera_alt_outlined, size: 16),
+                        label: Text('Fotocamera'),
+                      ),
+                      ButtonSegment(
+                        value: PhotoSource.gallery,
+                        icon: Icon(Icons.photo_library_outlined, size: 16),
+                        label: Text('Galleria'),
+                      ),
+                    ],
+                    selected: {widget.photoSource},
+                    onSelectionChanged: (sel) {
+                      if (sel.isNotEmpty) {
+                        HapticFeedback.selectionClick();
+                        widget.onPhotoSourceSelected(sel.first);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Icon(
+                  Icons.location_on,
+                  size: 16,
+                  color: AppColors.stationBlue,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'STAZIONI (${widget.stations.length})',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                ),
+                if (!isClosed)
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onAddStation();
+                    },
+                    icon: const Icon(Icons.add_circle_outline, size: 17),
+                    label: const Text('Aggiungi stazione'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (var i = 0; i < widget.stations.length; i++) ...[
+              _StationRow(
+                index: i,
+                station: widget.stations[i],
+                nameController: _stationNameCtrls[i],
+                heightController: _stationHeightCtrls[i],
+                enabled: !isClosed,
+                hasAnyPlan: hasAnyPlan,
+                canDelete: widget.stations.length > 1,
+                onNameChanged: (val) =>
+                    widget.onStationChanged(i, name: val),
+                onHeightChanged: (val) =>
+                    widget.onStationChanged(i, height: val),
+                onPinTap: () => widget.onOpenStationPlanPin(i),
+                onDelete: () => widget.onRemoveStation(i),
+              ),
+              if (i < widget.stations.length - 1) const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 14),
+            Text('PLANIMETRIE DI CANTIERE', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _PlanTileButton(
+                    title: 'Planimetria 1',
+                    imagePath: widget.plan1ImgPath,
+                    enabled: !isClosed,
+                    onPick: widget.onLoadPlan1,
+                    onRemove: widget.onRemovePlan1,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PlanTileButton(
+                    title: 'Planimetria 2',
+                    imagePath: widget.plan2ImgPath,
+                    enabled: !isClosed,
+                    onPick: widget.onLoadPlan2,
+                    onRemove: widget.onRemovePlan2,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StationRow extends StatelessWidget {
+  const _StationRow({
+    required this.index,
+    required this.station,
+    required this.nameController,
+    required this.heightController,
+    required this.enabled,
+    required this.hasAnyPlan,
+    required this.canDelete,
+    required this.onNameChanged,
+    required this.onHeightChanged,
+    required this.onPinTap,
+    required this.onDelete,
+  });
+
+  final int index;
+  final SurveyStation station;
+  final TextEditingController nameController;
+  final TextEditingController heightController;
+  final bool enabled;
+  final bool hasAnyPlan;
+  final bool canDelete;
+  final ValueChanged<String> onNameChanged;
+  final ValueChanged<String> onHeightChanged;
+  final VoidCallback onPinTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasPin = station.planParams != null;
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: hasPin
+              ? AppColors.stationBlue.withValues(alpha: 0.45)
+              : scheme.outline.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: TextField(
+              controller: nameController,
+              enabled: enabled,
+              onChanged: onNameChanged,
+              decoration: InputDecoration(
+                labelText: 'STAZIONE ${index + 1}',
+                hintText: 'Es. ST${index + 1}',
+                fillColor: scheme.surface,
+              ),
+            ),
           ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: TextField(
+              controller: heightController,
+              enabled: enabled,
+              onChanged: onHeightChanged,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              style: const TextStyle(fontFamily: AppTheme.fontMono),
+              decoration: InputDecoration(
+                labelText: 'Alt. m',
+                hintText: '1.55',
+                fillColor: scheme.surface,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton.filledTonal(
+            onPressed: enabled ? onPinTap : null,
+            style: IconButton.styleFrom(
+              backgroundColor: hasPin
+                  ? AppColors.stationBlue
+                  : (hasAnyPlan ? AppColors.stationBlueSoft : null),
+              foregroundColor: hasPin
+                  ? Colors.white
+                  : (hasAnyPlan ? AppColors.stationBlue : null),
+            ),
+            icon: const Icon(Icons.location_on_outlined, size: 20),
+            tooltip: hasPin
+                ? 'Modifica pin blu su Plan ${station.planIndex}'
+                : 'Posiziona pin blu su planimetria',
+          ),
+          if (canDelete && enabled)
+            IconButton(
+              onPressed: onDelete,
+              icon: const Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: AppColors.crosshairRed,
+              ),
+              tooltip: 'Rimuovi stazione',
+            ),
         ],
       ),
     );
   }
 }
 
-class _RedCheckSegmented<T> extends StatelessWidget {
-  const _RedCheckSegmented({
-    required this.items,
-    required this.selected,
-    required this.onSelected,
-    this.disabled = false,
-    this.compact = false,
+class _PlanTileButton extends StatelessWidget {
+  const _PlanTileButton({
+    required this.title,
+    required this.imagePath,
+    required this.enabled,
+    required this.onPick,
+    required this.onRemove,
   });
 
-  final List<(T, String)> items;
-  final T selected;
-  final ValueChanged<T> onSelected;
-  final bool disabled;
-  final bool compact;
+  final String title;
+  final String? imagePath;
+  final bool enabled;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasFile = imagePath != null && File(imagePath!).existsSync();
 
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: scheme.outline.withValues(alpha: 0.45),
+          color: hasFile
+              ? AppColors.resedaGreen.withValues(alpha: 0.65)
+              : scheme.outline.withValues(alpha: 0.35),
         ),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: items.map((entry) {
-          final value = entry.$1;
-          final label = entry.$2;
-          final isSelected = value == selected;
-          final redColor =
-              isDark ? const Color(0xFFFCA5A5) : AppColors.crosshairRed;
-
-          return InkWell(
-            onTap: disabled ? null : () => onSelected(value),
-            borderRadius: BorderRadius.circular(9),
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 10 : 12,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? (isDark ? const Color(0xFF1E1B18) : Colors.white)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(
-                  color: isSelected
-                      ? redColor.withValues(alpha: 0.7)
-                      : Colors.transparent,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (isSelected) ...[
-                    Icon(
-                      Icons.check,
-                      size: compact ? 13 : 14,
-                      color: redColor,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: compact ? 11.5 : 12.5,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w500,
-                      color: isSelected ? redColor : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+        children: [
+          GestureDetector(
+            onTap: hasFile
+                ? () => showDialog<void>(
+                      context: context,
+                      builder: (_) => PhotoPreviewDialog(
+                        imagePath: imagePath!,
+                        title: title,
+                      ),
+                    )
+                : (enabled ? onPick : null),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: 44,
+                height: 44,
+                color: scheme.surfaceContainerHighest,
+                child: hasFile
+                    ? Image.file(File(imagePath!), fit: BoxFit.cover)
+                    : Icon(
+                        Icons.map_outlined,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
               ),
             ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-class _PlanimetriaHeaderRow extends StatelessWidget {
-  const _PlanimetriaHeaderRow({
-    required this.label,
-    required this.planNumber,
-    required this.imagePath,
-    required this.photoSource,
-    required this.disabled,
-    required this.onCapture,
-    required this.onRemove,
-    required this.onPreview,
-  });
-
-  final String label;
-  final int planNumber;
-  final String? imagePath;
-  final PhotoSource photoSource;
-  final bool disabled;
-  final VoidCallback onCapture;
-  final VoidCallback onRemove;
-  final VoidCallback onPreview;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.labelMedium,
-            overflow: TextOverflow.ellipsis,
           ),
-        ),
-        const SizedBox(width: 8),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (imagePath != null) ...[
-              SizedBox(
-                width: 48,
-                height: 36,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    GestureDetector(
-                      onTap: onPreview,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          color: const Color(0xFF1C1917),
-                          child: Image.file(
-                            File(imagePath!),
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!disabled)
-                      Positioned(
-                        top: 2,
-                        right: 2,
-                        child: GestureDetector(
-                          onTap: onRemove,
-                          child: Container(
-                            width: 16,
-                            height: 16,
-                            decoration: const BoxDecoration(
-                              color: AppColors.crosshairRed,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              size: 11,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            SizedBox(
-              height: 36,
-              child: FilledButton.icon(
-                onPressed: disabled ? null : onCapture,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                icon: Icon(
-                  photoSource == PhotoSource.gallery
-                      ? Icons.photo_library
-                      : Icons.camera_alt,
-                  size: 15,
-                ),
-                label: Text(
-                  photoSource == PhotoSource.gallery ? 'Galleria' : 'Foto',
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
                   style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
+                const SizedBox(height: 2),
+                InkWell(
+                  onTap: enabled ? onPick : null,
+                  child: Text(
+                    hasFile ? 'Cambia foto' : 'Carica foto',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: enabled ? scheme.primary : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ],
+          ),
+          if (hasFile && enabled)
+            IconButton(
+              onPressed: onRemove,
+              icon: const Icon(
+                Icons.delete_outline,
+                size: 18,
+                color: AppColors.crosshairRed,
+              ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              tooltip: 'Rimuovi $title',
+            ),
+        ],
+      ),
     );
   }
 }

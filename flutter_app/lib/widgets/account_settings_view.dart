@@ -3,6 +3,15 @@ import '../models/survey_models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
+const String kAppVersion = String.fromEnvironment(
+  'APP_VERSION',
+  defaultValue: '1.0.0',
+);
+const String kBuildNumber = String.fromEnvironment(
+  'BUILD_NUMBER',
+  defaultValue: '1',
+);
+
 class AccountSettingsView extends StatelessWidget {
   const AccountSettingsView({
     super.key,
@@ -10,458 +19,290 @@ class AccountSettingsView extends StatelessWidget {
     required this.userEmail,
     required this.userDisplayName,
     required this.userPhotoUrl,
-    required this.cloudProjectId,
     required this.isAuthBusy,
-    required this.isDarkTheme,
-    required this.distoModel,
-    required this.photoSource,
-    required this.pointsCount,
-    this.isModal = false,
-    required this.onSignIn,
+    required this.cloudProjectId,
+    required this.themePreference,
+    required this.savedProjectsCount,
+    required this.onSignInGoogle,
     required this.onSignOut,
-    required this.onToggleTheme,
-    required this.onDistoModelChanged,
-    required this.onPhotoSourceChanged,
-    this.onClose,
+    required this.onThemePreferenceChanged,
+    required this.onOpenProjectsManager,
   });
-
-  static const String appVersion = '1.0.0';
-  static const String appBuildNumber = '1';
 
   final String? userId;
   final String? userEmail;
   final String? userDisplayName;
   final String? userPhotoUrl;
-  final String? cloudProjectId;
   final bool isAuthBusy;
-  final bool isDarkTheme;
-  final DistoModel distoModel;
-  final PhotoSource photoSource;
-  final int pointsCount;
-  final bool isModal;
-  final VoidCallback onSignIn;
+  final String? cloudProjectId;
+  final ThemePreference themePreference;
+  final int savedProjectsCount;
+  final VoidCallback onSignInGoogle;
   final VoidCallback onSignOut;
-  final VoidCallback onToggleTheme;
-  final ValueChanged<DistoModel> onDistoModelChanged;
-  final ValueChanged<PhotoSource> onPhotoSourceChanged;
-  final VoidCallback? onClose;
+  final ValueChanged<ThemePreference> onThemePreferenceChanged;
+  final VoidCallback onOpenProjectsManager;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final isSignedIn = userEmail != null && userEmail!.isNotEmpty;
-    final displayName = (userDisplayName?.trim().isNotEmpty == true)
-        ? userDisplayName!.trim()
-        : (userEmail?.split('@').first ?? 'Utente Google');
+    final signedIn = userId != null;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Impostazioni e Account',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Account Google, preferenze strumento e versione app',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (isModal && onClose != null)
-                  IconButton(
-                    onPressed: onClose,
-                    tooltip: 'Chiudi impostazioni',
-                    icon: const Icon(Icons.close),
-                  ),
-              ],
-            ),
-            const Divider(height: 24),
-            Row(
-              children: [
-                Icon(Icons.person_outline, size: 18, color: scheme.primary),
-                const SizedBox(width: 8),
                 Text(
-                  'Account Google e Cloud',
+                  'ACCOUNT E SINCRONIZZAZIONE CLOUD',
                   style: theme.textTheme.labelLarge,
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-              ),
-              child: isSignedIn
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                const SizedBox(height: 12),
+                if (signedIn) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.excelGreen.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.excelGreen.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 22,
-                              backgroundColor: AppColors.distoOrange,
-                              backgroundImage: (userPhotoUrl != null &&
-                                      userPhotoUrl!.isNotEmpty)
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: AppColors.excelGreen,
+                          backgroundImage:
+                              (userPhotoUrl != null && userPhotoUrl!.isNotEmpty)
                                   ? NetworkImage(userPhotoUrl!)
                                   : null,
-                              child: (userPhotoUrl == null ||
-                                      userPhotoUrl!.isEmpty)
-                                  ? const Icon(Icons.person, color: Colors.white)
-                                  : null,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    displayName,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
+                          child: (userPhotoUrl == null || userPhotoUrl!.isEmpty)
+                              ? Text(
+                                  (userDisplayName ?? userEmail ?? 'U')
+                                      .trim()
+                                      .substring(0, 1)
+                                      .toUpperCase(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
                                   ),
-                                  Text(
-                                    userEmail!,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.check_circle_outline,
-                                        size: 14,
-                                        color: Color(0xFF1D6F42),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Sincronizzazione Google Cloud attiva',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFF1D6F42),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                                )
+                              : null,
                         ),
-                        if (userId != null && userId!.isNotEmpty) ...[
-                          const Divider(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'ID account',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                userDisplayName?.trim().isNotEmpty == true
+                                    ? userDisplayName!
+                                    : (userEmail ?? 'Account Google'),
+                                style: theme.textTheme.titleSmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              Flexible(
-                                child: Text(
-                                  userId!,
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontMono,
-                                    fontSize: 11,
+                              if (userEmail != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  userEmail!,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Progetti e punti sincronizzati su cloud',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.excelGreen,
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                        const SizedBox(height: 10),
-                        Text(
-                          'I punti tabella e le preferenze del cantiere sono sincronizzati sul cloud Firebase; le foto acquisite restano sul dispositivo.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: isAuthBusy ? null : onSignIn,
-                                icon: const Icon(Icons.switch_account_outlined,
-                                    size: 18),
-                                label: const Text('Cambia account'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: onSignOut,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.crosshairRed,
-                                  side: BorderSide(
-                                    color: AppColors.crosshairRed
-                                        .withValues(alpha: 0.45),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.logout, size: 18),
-                                label: const Text('Disconnetti'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.cloud_off_outlined,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Modalità solo locale',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Accedi con Google per sincronizzare automaticamente rilievi e impostazioni tra i tuoi dispositivi.',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: 46,
-                          child: FilledButton.icon(
-                            onPressed: isAuthBusy ? null : onSignIn,
-                            icon: isAuthBusy
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(Icons.login),
-                            label: Text(
-                              isAuthBusy
-                                  ? 'Accesso in corso...'
-                                  : 'Accedi con Google',
-                            ),
-                          ),
+                        const Icon(
+                          Icons.cloud_done_rounded,
+                          color: AppColors.excelGreen,
                         ),
                       ],
                     ),
-            ),
-            const Divider(height: 28),
-            Row(
-              children: [
-                Icon(Icons.tune, size: 18, color: scheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Preferenze applicazione',
-                  style: theme.textTheme.labelLarge,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Tema aspetto', style: theme.textTheme.bodyMedium),
-                OutlinedButton.icon(
-                  onPressed: onToggleTheme,
-                  icon: Icon(
-                    isDarkTheme ? Icons.dark_mode : Icons.light_mode,
-                    size: 18,
                   ),
-                  label: Text(isDarkTheme ? 'Scuro' : 'Chiaro'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Strumento DISTO', style: theme.textTheme.bodyMedium),
-                SegmentedButton<DistoModel>(
-                  segments: const [
-                    ButtonSegment(
-                      value: DistoModel.classic,
-                      label: Text('Classic'),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: onSignOut,
+                      icon: const Icon(Icons.logout, size: 18),
+                      label: const Text(
+                        'Disconnetti Account Google',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                    ButtonSegment(
-                      value: DistoModel.d5,
-                      label: Text('D5'),
-                    ),
-                  ],
-                  selected: {distoModel},
-                  onSelectionChanged: (set) {
-                    if (set.isNotEmpty) onDistoModelChanged(set.first);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Sorgente foto', style: theme.textTheme.bodyMedium),
-                SegmentedButton<PhotoSource>(
-                  segments: const [
-                    ButtonSegment(
-                      value: PhotoSource.camera,
-                      label: Text('Fotocamera'),
-                    ),
-                    ButtonSegment(
-                      value: PhotoSource.gallery,
-                      label: Text('Galleria'),
-                    ),
-                  ],
-                  selected: {photoSource},
-                  onSelectionChanged: (set) {
-                    if (set.isNotEmpty) onPhotoSourceChanged(set.first);
-                  },
-                ),
-              ],
-            ),
-            const Divider(height: 28),
-            Row(
-              children: [
-                Icon(Icons.info_outline, size: 18, color: scheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Versione applicazione',
-                  style: theme.textTheme.labelLarge,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-              ),
-              child: Column(
-                children: [
-                  _InfoRow(label: 'Applicazione', value: 'Rilievo Disto'),
-                  const Divider(height: 1),
-                  _InfoRow(
-                    label: 'Versione',
-                    value: 'v$appVersion (Build $appBuildNumber)',
-                    isHighlighted: true,
-                    isMono: true,
                   ),
-                  const Divider(height: 1),
-                  _InfoRow(label: 'Piattaforma', value: 'Android / Flutter'),
-                  const Divider(height: 1),
-                  _InfoRow(
-                    label: 'Progetto cloud',
-                    value: (cloudProjectId != null && cloudProjectId!.isNotEmpty)
-                        ? cloudProjectId!
-                        : 'Solo locale',
-                    isMono: true,
+                ] else ...[
+                  Text(
+                    'Accedi con il tuo account Google per salvare cantieri, stazioni, coordinate e punti nel cloud Firestore e ritrovarli su tutti i dispositivi.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                  const Divider(height: 1),
-                  _InfoRow(
-                    label: 'Punti nel rilievo',
-                    value: '$pointsCount',
-                    isMono: true,
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      onPressed: isAuthBusy ? null : onSignInGoogle,
+                      icon: isAuthBusy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.login_rounded, size: 20),
+                      label: Text(
+                        isAuthBusy ? 'Accesso in corso...' : 'Accedi con Google',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
-              ),
+                if (cloudProjectId != null && cloudProjectId!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Cloud ID: $cloudProjectId',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontFamily: AppTheme.fontMono,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-    this.isHighlighted = false,
-    this.isMono = false,
-  });
-
-  final String label;
-  final String value;
-  final bool isHighlighted;
-  final bool isMono;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'ASPETTO E TEMA',
+                  style: theme.textTheme.labelLarge,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Automatico di default in base alle impostazioni del dispositivo (Chiaro / Scuro).',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<ThemePreference>(
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemePreference.system,
+                      icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                      label: Text('Sistema'),
+                    ),
+                    ButtonSegment(
+                      value: ThemePreference.light,
+                      icon: Icon(Icons.light_mode_outlined, size: 18),
+                      label: Text('Chiaro'),
+                    ),
+                    ButtonSegment(
+                      value: ThemePreference.dark,
+                      icon: Icon(Icons.dark_mode_outlined, size: 18),
+                      label: Text('Scuro'),
+                    ),
+                  ],
+                  selected: {themePreference},
+                  onSelectionChanged: (selection) {
+                    if (selection.isNotEmpty) {
+                      onThemePreferenceChanged(selection.first);
+                    }
+                  },
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: isMono ? AppTheme.fontMono : null,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: isHighlighted ? scheme.primary : scheme.onSurface,
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: scheme.primaryContainer,
+                  foregroundColor: scheme.primary,
+                  child: const Icon(Icons.folder_copy_outlined),
+                ),
+                title: const Text(
+                  'Archivio Cantieri',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text('$savedProjectsCount progetti salvati in locale'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: onOpenProjectsManager,
               ),
-            ),
+              const Divider(height: 1),
+              ListTile(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset(
+                    'assets/images/app_icon.jpg',
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                title: const Text(
+                  'Rilievo Nikon C-100 · Stazione Totale',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'filmec engineering · OCR HA/HD/VD · CAD DXF AC1009 · XLSX',
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.verified_outlined,
+                  color: scheme.onSurfaceVariant,
+                ),
+                title: const Text(
+                  'Versione applicazione',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                trailing: Text(
+                  '$kAppVersion ($kBuildNumber)',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontMono,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

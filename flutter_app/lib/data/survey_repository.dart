@@ -58,6 +58,8 @@ class SurveyRepository {
         projectTitle: settings.projectTitle,
         surveyDateTime: settings.surveyDateTime,
         startCoordinates: settings.startCoordinates,
+        stations: settings.stations,
+        distoModel: settings.distoModel,
         status: ProjectStatus.active,
         createdAtMillis: now,
         updatedAtMillis: now,
@@ -152,12 +154,16 @@ class SurveyRepository {
   Future<PhotoSource> loadPhotoSource() => _settings.loadPhotoSource();
   Future<void> setPhotoSource(PhotoSource source) =>
       _settings.setPhotoSource(source);
+  Future<void> setThemePreference(ThemePreference pref) =>
+      _settings.setThemePreference(pref);
   Future<void> setDarkTheme(bool isDark) => _settings.setDarkTheme(isDark);
   Future<void> setProjectTitle(String title) => _settings.setProjectTitle(title);
   Future<void> setSurveyDateTime(String dateTime) =>
       _settings.setSurveyDateTime(dateTime);
   Future<void> setStartCoordinates(String coords) =>
       _settings.setStartCoordinates(coords);
+  Future<void> setStations(List<SurveyStation> stations) =>
+      _settings.setStations(stations);
   Future<void> setDistoModel(DistoModel model) => _settings.setDistoModel(model);
   Future<void> setActiveProjectId(String projectId) =>
       _settings.setActiveProjectId(projectId);

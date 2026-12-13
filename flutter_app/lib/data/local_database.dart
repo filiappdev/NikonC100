@@ -14,7 +14,7 @@ class LocalDatabase {
     final path = p.join(dbPath, 'rilievo_disto.db');
     _db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE survey_projects (
@@ -22,6 +22,8 @@ class LocalDatabase {
             projectTitle TEXT NOT NULL,
             surveyDateTime TEXT NOT NULL,
             startCoordinates TEXT NOT NULL,
+            stationsJson TEXT NOT NULL DEFAULT '[{"name":"","height":""}]',
+            distoModel TEXT NOT NULL DEFAULT 'CLASSIC',
             plan1ImgPath TEXT,
             plan2ImgPath TEXT,
             status TEXT NOT NULL,
@@ -37,15 +39,20 @@ class LocalDatabase {
             timestampMillis INTEGER NOT NULL,
             distoModel TEXT NOT NULL,
             measure TEXT NOT NULL,
+            ha TEXT NOT NULL DEFAULT '',
+            hd TEXT NOT NULL DEFAULT '',
+            vd TEXT NOT NULL DEFAULT '',
             screenImgPath TEXT,
             fromPoint TEXT NOT NULL,
             toPoint TEXT NOT NULL,
+            prismHeight TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL,
             planIndex INTEGER NOT NULL DEFAULT 1,
             planX REAL,
             planY REAL,
             planScale REAL,
             planAngle REAL,
+            refDaNotes TEXT NOT NULL DEFAULT '',
             refDaImgPath TEXT,
             refDaRawPath TEXT,
             refDaX REAL NOT NULL,
@@ -80,25 +87,86 @@ class LocalDatabase {
               updatedAtMillis INTEGER NOT NULL
             )
           ''');
-          await db.execute(
-            "ALTER TABLE survey_points ADD COLUMN projectId TEXT NOT NULL DEFAULT 'proj_initial'",
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'projectId',
+            "TEXT NOT NULL DEFAULT 'proj_initial'",
           );
-          await db.execute(
-            'ALTER TABLE survey_points ADD COLUMN planIndex INTEGER NOT NULL DEFAULT 1',
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'planIndex',
+            'INTEGER NOT NULL DEFAULT 1',
           );
-          await db.execute('ALTER TABLE survey_points ADD COLUMN planX REAL');
-          await db.execute('ALTER TABLE survey_points ADD COLUMN planY REAL');
-          await db
-              .execute('ALTER TABLE survey_points ADD COLUMN planScale REAL');
-          await db
-              .execute('ALTER TABLE survey_points ADD COLUMN planAngle REAL');
+          await _addColumnIfMissing(db, 'survey_points', 'planX', 'REAL');
+          await _addColumnIfMissing(db, 'survey_points', 'planY', 'REAL');
+          await _addColumnIfMissing(db, 'survey_points', 'planScale', 'REAL');
+          await _addColumnIfMissing(db, 'survey_points', 'planAngle', 'REAL');
           await db.execute(
             'CREATE INDEX IF NOT EXISTS idx_survey_points_project ON survey_points(projectId)',
+          );
+        }
+        if (oldVersion < 3) {
+          await _addColumnIfMissing(
+            db,
+            'survey_projects',
+            'stationsJson',
+            'TEXT NOT NULL DEFAULT \'[{"name":"","height":""}]\'',
+          );
+          await _addColumnIfMissing(
+            db,
+            'survey_projects',
+            'distoModel',
+            "TEXT NOT NULL DEFAULT 'CLASSIC'",
+          );
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'ha',
+            "TEXT NOT NULL DEFAULT ''",
+          );
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'hd',
+            "TEXT NOT NULL DEFAULT ''",
+          );
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'vd',
+            "TEXT NOT NULL DEFAULT ''",
+          );
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'prismHeight',
+            "TEXT NOT NULL DEFAULT ''",
+          );
+          await _addColumnIfMissing(
+            db,
+            'survey_points',
+            'refDaNotes',
+            "TEXT NOT NULL DEFAULT ''",
           );
         }
       },
     );
     return _db!;
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = cols.any((c) => c['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
   }
 
   Future<List<SurveyProject>> getAllProjects() async {
@@ -186,6 +254,8 @@ class LocalDatabase {
         'projectTitle': p.projectTitle,
         'surveyDateTime': p.surveyDateTime,
         'startCoordinates': p.startCoordinates,
+        'stationsJson': SurveyStation.encodeJson(p.stations),
+        'distoModel': p.distoModel.wireName,
         'plan1ImgPath': p.plan1ImgPath,
         'plan2ImgPath': p.plan2ImgPath,
         'status': p.status.wireName,
@@ -193,33 +263,46 @@ class LocalDatabase {
         'updatedAtMillis': p.updatedAtMillis,
       };
 
-  SurveyProject _projectFromRow(Map<String, Object?> row) => SurveyProject(
-        id: (row['id'] as String?) ?? 'proj_initial',
-        projectTitle: (row['projectTitle'] as String?) ?? '',
-        surveyDateTime: (row['surveyDateTime'] as String?) ?? '',
-        startCoordinates: (row['startCoordinates'] as String?) ?? '',
-        plan1ImgPath: row['plan1ImgPath'] as String?,
-        plan2ImgPath: row['plan2ImgPath'] as String?,
-        status: ProjectStatus.fromName(row['status'] as String?),
-        createdAtMillis: (row['createdAtMillis'] as int?) ?? 0,
-        updatedAtMillis: (row['updatedAtMillis'] as int?) ?? 0,
-      );
+  SurveyProject _projectFromRow(Map<String, Object?> row) {
+    final startCoords = (row['startCoordinates'] as String?) ?? '';
+    return SurveyProject(
+      id: (row['id'] as String?) ?? 'proj_initial',
+      projectTitle: (row['projectTitle'] as String?) ?? '',
+      surveyDateTime: (row['surveyDateTime'] as String?) ?? '',
+      startCoordinates: startCoords,
+      stations: SurveyStation.decodeJson(
+        row['stationsJson'] as String?,
+        legacyCoords: startCoords,
+      ),
+      distoModel: DistoModel.fromName(row['distoModel'] as String?),
+      plan1ImgPath: row['plan1ImgPath'] as String?,
+      plan2ImgPath: row['plan2ImgPath'] as String?,
+      status: ProjectStatus.fromName(row['status'] as String?),
+      createdAtMillis: (row['createdAtMillis'] as int?) ?? 0,
+      updatedAtMillis: (row['updatedAtMillis'] as int?) ?? 0,
+    );
+  }
 
   Map<String, Object?> _toRow(SurveyPoint pt) => {
         'id': pt.id,
         'projectId': pt.projectId,
         'timestampMillis': pt.timestampMillis,
         'distoModel': pt.distoModel.wireName,
-        'measure': pt.measure,
+        'measure': pt.hd.trim().isNotEmpty ? pt.hd.trim() : pt.measure,
+        'ha': pt.ha,
+        'hd': pt.hd,
+        'vd': pt.vd,
         'screenImgPath': pt.screenImgPath,
         'fromPoint': pt.fromPoint,
         'toPoint': pt.toPoint,
+        'prismHeight': pt.prismHeight,
         'notes': pt.notes,
         'planIndex': pt.planIndex,
         'planX': pt.planParams?.xPct,
         'planY': pt.planParams?.yPct,
         'planScale': pt.planParams?.scale,
         'planAngle': pt.planParams?.angleDeg,
+        'refDaNotes': pt.refDaNotes,
         'refDaImgPath': pt.refDaImgPath,
         'refDaRawPath': pt.refDaRawPath,
         'refDaX': pt.refDaParams.xPct,
@@ -246,18 +329,26 @@ class LocalDatabase {
           )
         : null;
 
+    final measureVal = (row['measure'] as String?) ?? '';
+    final hdRaw = (row['hd'] as String?) ?? '';
+
     return SurveyPoint(
       id: (row['id'] as int?) ?? 0,
       projectId: (row['projectId'] as String?) ?? 'proj_initial',
       timestampMillis: (row['timestampMillis'] as int?) ?? 0,
       distoModel: DistoModel.fromName(row['distoModel'] as String?),
-      measure: (row['measure'] as String?) ?? '',
+      measure: measureVal,
+      ha: (row['ha'] as String?) ?? '',
+      hd: hdRaw.isNotEmpty ? hdRaw : measureVal,
+      vd: (row['vd'] as String?) ?? '',
       screenImgPath: row['screenImgPath'] as String?,
       fromPoint: (row['fromPoint'] as String?) ?? '',
       toPoint: (row['toPoint'] as String?) ?? '',
+      prismHeight: (row['prismHeight'] as String?) ?? '',
       notes: (row['notes'] as String?) ?? '',
       planIndex: ((row['planIndex'] as int?) ?? 1) == 2 ? 2 : 1,
       planParams: planParams,
+      refDaNotes: (row['refDaNotes'] as String?) ?? '',
       refDaImgPath: row['refDaImgPath'] as String?,
       refDaRawPath: row['refDaRawPath'] as String?,
       refDaParams: CrosshairParams(

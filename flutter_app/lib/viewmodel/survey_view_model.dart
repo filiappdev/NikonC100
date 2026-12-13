@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../data/survey_repository.dart';
 import '../models/survey_models.dart';
@@ -8,6 +8,7 @@ import '../services/crosshair_renderer.dart';
 import '../services/disto_ocr_processor.dart';
 import '../services/export_manager.dart';
 import '../services/firebase_sync_service.dart';
+import '../services/survey_geometry.dart';
 import '../services/voice_dictation_service.dart';
 
 class SurveyViewModel extends ChangeNotifier {
@@ -67,16 +68,25 @@ class SurveyViewModel extends ChangeNotifier {
               projectTitle: _settings.projectTitle,
               surveyDateTime: _settings.surveyDateTime,
               startCoordinates: _settings.startCoordinates,
+              stations: _settings.stations,
+              distoModel: _settings.distoModel,
               createdAtMillis: DateTime.now().millisecondsSinceEpoch,
               updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
             ),
     );
   }
 
+  List<SurveyStation> get stations => activeProject.stations.isNotEmpty
+      ? activeProject.stations
+      : const [SurveyStation()];
+
   List<SurveyPoint> get points {
     final activeId = activeProject.id;
     return _allPoints.where((pt) => pt.projectId == activeId).toList();
   }
+
+  SurveyGeometryResult get geometry =>
+      computeSurveyGeometry(points, stations);
 
   Map<String, int> get pointCountsByProject {
     final counts = <String, int>{};
@@ -102,6 +112,25 @@ class SurveyViewModel extends ChangeNotifier {
   String? get userPhotoUrl => _authUser?.photoURL;
   String? get cloudProjectId => _firebaseSync.projectId;
 
+  ThemeMode get themeMode {
+    switch (_settings.themePreference) {
+      case ThemePreference.light:
+        return ThemeMode.light;
+      case ThemePreference.dark:
+        return ThemeMode.dark;
+      case ThemePreference.system:
+        return ThemeMode.system;
+    }
+  }
+
+  String _defaultFromPointForProject(SurveyProject project) {
+    final first = project.stations.isNotEmpty ? project.stations.first : null;
+    if (first != null && first.name.trim().isNotEmpty) {
+      return first.name.trim();
+    }
+    return 'STAZIONE 1';
+  }
+
   Future<void> init() async {
     final boot = await _repository.bootstrapWorkspaceStorage();
     _settings = boot.settings;
@@ -116,7 +145,12 @@ class SurveyViewModel extends ChangeNotifier {
           ? current.surveyDateTime
           : _settings.surveyDateTime,
       startCoordinates: current.startCoordinates,
+      stations: current.stations,
+      distoModel: current.distoModel,
       activeProjectId: current.id,
+    );
+    _draft = SurveyDraftState(
+      fromPoint: _defaultFromPointForProject(current),
     );
     notifyListeners();
 
@@ -147,15 +181,14 @@ class SurveyViewModel extends ChangeNotifier {
       for (final cp in cloudProjects) {
         final local = localProjectsById[cp.id];
         if (local != null) {
+          final useLocalMeta = local.updatedAtMillis > cp.updatedAtMillis;
           final merged = cp.copyWith(
+            stations: useLocalMeta ? local.stations : cp.stations,
             plan1ImgPath: local.plan1ImgPath,
             plan2ImgPath: local.plan2ImgPath,
-            updatedAtMillis: local.updatedAtMillis > cp.updatedAtMillis
-                ? local.updatedAtMillis
-                : cp.updatedAtMillis,
-            status: local.updatedAtMillis > cp.updatedAtMillis
-                ? local.status
-                : cp.status,
+            updatedAtMillis:
+                useLocalMeta ? local.updatedAtMillis : cp.updatedAtMillis,
+            status: useLocalMeta ? local.status : cp.status,
           );
           await _repository.saveProject(merged);
           mergedProjects.add(merged);
@@ -188,7 +221,14 @@ class SurveyViewModel extends ChangeNotifier {
           orElse: () => activeProject,
         );
 
+        final keepLocalTheme =
+            _settings.themePreference != ThemePreference.system
+                ? _settings.themePreference
+                : cloudSettings.themePreference;
+
         _settings = cloudSettings.copyWith(
+          themePreference: keepLocalTheme,
+          isDarkTheme: keepLocalTheme == ThemePreference.dark,
           activeProjectId: active.id,
           projectTitle: active.projectTitle,
           surveyDateTime: active.surveyDateTime.trim().isNotEmpty
@@ -197,12 +237,15 @@ class SurveyViewModel extends ChangeNotifier {
           startCoordinates: active.startCoordinates.trim().isNotEmpty
               ? active.startCoordinates
               : _settings.startCoordinates,
+          stations: active.stations,
+          distoModel: active.distoModel,
         );
-        await _repository.setDarkTheme(_settings.isDarkTheme);
+        await _repository.setThemePreference(_settings.themePreference);
         await _repository.setActiveProjectId(_settings.activeProjectId);
         await _repository.setProjectTitle(_settings.projectTitle);
         await _repository.setSurveyDateTime(_settings.surveyDateTime);
         await _repository.setStartCoordinates(_settings.startCoordinates);
+        await _repository.setStations(_settings.stations);
         await _repository.setDistoModel(_settings.distoModel);
       } else {
         await _firebaseSync.saveCloudSettings(uid, _settings);
@@ -304,6 +347,8 @@ class SurveyViewModel extends ChangeNotifier {
       projectTitle: updated.projectTitle,
       surveyDateTime: updated.surveyDateTime,
       startCoordinates: updated.startCoordinates,
+      stations: updated.stations,
+      distoModel: updated.distoModel,
     );
     notifyListeners();
 
@@ -340,6 +385,99 @@ class SurveyViewModel extends ChangeNotifier {
   void setStartCoordinates(String coords) {
     _repository.setStartCoordinates(coords);
     _updateActiveProject((cur) => cur.copyWith(startCoordinates: coords));
+  }
+
+  // --- STAZIONI DINAMICHE (1..20) + PIN BLU ---
+  void updateStation(int index, {String? name, String? height}) {
+    final current = [...stations];
+    if (index < 0 || index >= current.length) return;
+    final prevName = current[index].name.trim();
+    final updated = current[index].copyWith(
+      name: name ?? current[index].name,
+      height: height ?? current[index].height,
+    );
+    current[index] = updated;
+    unawaited(_repository.setStations(current));
+    _updateActiveProject((cur) => cur.copyWith(stations: current));
+
+    if (index == 0 && name != null) {
+      final draftFrom = _draft.fromPoint.trim();
+      if (draftFrom.isEmpty ||
+          draftFrom == 'STAZIONE 1' ||
+          draftFrom == prevName) {
+        _draft = _draft.copyWith(
+          fromPoint: name.trim().isNotEmpty ? name.trim() : 'STAZIONE 1',
+        );
+        notifyListeners();
+      }
+    }
+  }
+
+  void addStation() {
+    final current = [...stations];
+    if (current.length >= 20) {
+      notifyMessage('Massimo 20 stazioni per rilievo.');
+      return;
+    }
+    current.add(const SurveyStation());
+    unawaited(_repository.setStations(current));
+    _updateActiveProject((cur) => cur.copyWith(stations: current));
+  }
+
+  void removeStation(int index) {
+    final current = [...stations];
+    if (current.length <= 1) {
+      current[0] = const SurveyStation();
+    } else if (index >= 0 && index < current.length) {
+      current.removeAt(index);
+    }
+    unawaited(_repository.setStations(current));
+    _updateActiveProject((cur) => cur.copyWith(stations: current));
+  }
+
+  void openStationPlanMarker(int stationIndex, {int? preferredPlan}) {
+    final cur = activeProject;
+    final list = stations;
+    if (stationIndex < 0 || stationIndex >= list.length) return;
+    final st = list[stationIndex];
+    var targetPlan = preferredPlan ??
+        (st.planParams != null ? st.planIndex : (cur.plan1ImgPath != null ? 1 : 2));
+    var planImg = targetPlan == 1 ? cur.plan1ImgPath : cur.plan2ImgPath;
+    if (planImg == null) {
+      final altPlan = targetPlan == 1 ? 2 : 1;
+      final altImg = altPlan == 1 ? cur.plan1ImgPath : cur.plan2ImgPath;
+      if (altImg != null) {
+        targetPlan = altPlan;
+        planImg = altImg;
+      } else {
+        notifyMessage('Carica prima una planimetria (Plan 1 o Plan 2).');
+        return;
+      }
+    }
+
+    final geom = geometry;
+    final subLabel = stationIndex < geom.stations.length
+        ? formatQuotaLabel(geom.stations[stationIndex].z)
+        : formatQuotaLabel(0.0);
+
+    _planTarget = PlanEditTarget(
+      planIndex: targetPlan,
+      planImgPath: planImg,
+      labelText: st.name.trim().isNotEmpty
+          ? st.name.trim()
+          : 'STAZIONE ${stationIndex + 1}',
+      subLabel: subLabel,
+      initialParams: st.planParams,
+      existingMarkers: _existingMarkersForPlan(
+        targetPlan,
+        excludeStationIndex: stationIndex,
+      ),
+      stationIndex: stationIndex,
+      markerColor: PlanMarkerColor.blue,
+      plan1Path: cur.plan1ImgPath,
+      plan2Path: cur.plan2ImgPath,
+    );
+    notifyListeners();
   }
 
   Future<void> captureStartCoordinates({bool quiet = false}) async {
@@ -397,7 +535,7 @@ class SurveyViewModel extends ChangeNotifier {
     _settings = _settings.copyWith(distoModel: model);
     notifyListeners();
     _repository.setDistoModel(model);
-    _scheduleCloudSettingsSave();
+    _updateActiveProject((cur) => cur.copyWith(distoModel: model));
   }
 
   void setPhotoSource(PhotoSource source) {
@@ -406,12 +544,30 @@ class SurveyViewModel extends ChangeNotifier {
     _repository.setPhotoSource(source);
   }
 
-  void toggleDarkTheme() {
-    final next = !_settings.isDarkTheme;
-    _settings = _settings.copyWith(isDarkTheme: next);
+  void setThemePreference(ThemePreference pref) {
+    _settings = _settings.copyWith(
+      themePreference: pref,
+      isDarkTheme: pref == ThemePreference.dark,
+    );
     notifyListeners();
-    _repository.setDarkTheme(next);
+    _repository.setThemePreference(pref);
     _scheduleCloudSettingsSave();
+  }
+
+  void toggleDarkThemeFromContext(Brightness currentPlatformBrightness) {
+    final currentlyDark = switch (_settings.themePreference) {
+      ThemePreference.dark => true,
+      ThemePreference.light => false,
+      ThemePreference.system => currentPlatformBrightness == Brightness.dark,
+    };
+    setThemePreference(currentlyDark ? ThemePreference.light : ThemePreference.dark);
+  }
+
+  void toggleDarkTheme() {
+    final next = _settings.isDarkTheme
+        ? ThemePreference.light
+        : ThemePreference.dark;
+    setThemePreference(next);
   }
 
   void _scheduleCloudSettingsSave() {
@@ -423,7 +579,7 @@ class SurveyViewModel extends ChangeNotifier {
     });
   }
 
-  // --- PLANIMETRIA 1 & 2 CAPTURE + RETICLE MARKERS ---
+  // --- PLANIMETRIA 1 & 2 CAPTURE + BLUE/RED MAP PINS ---
   Future<void> onPlanPhotoPicked(int planNumber, String sourcePath) async {
     final savedPath = await _repository.copyAndNormalizeFileToJpeg(
       sourcePath: sourcePath,
@@ -472,20 +628,45 @@ class SurveyViewModel extends ChangeNotifier {
   List<PlanExistingMarker> _existingMarkersForPlan(
     int planIndex, {
     int? excludePointId,
+    int? excludeStationIndex,
   }) {
     final list = <PlanExistingMarker>[];
+    final geom = geometry;
+    final stList = stations;
+
+    for (var i = 0; i < stList.length; i++) {
+      if (i == excludeStationIndex) continue;
+      final st = stList[i];
+      if (st.planParams != null && st.planIndex == planIndex) {
+        final z = i < geom.stations.length ? geom.stations[i].z : 0.0;
+        list.add(
+          PlanExistingMarker(
+            id: -1000 - i,
+            code: 'ST${i + 1}',
+            label: st.name.trim().isNotEmpty ? st.name.trim() : 'STAZIONE ${i + 1}',
+            subLabel: formatQuotaLabel(z),
+            params: st.planParams!,
+            color: PlanMarkerColor.blue,
+          ),
+        );
+      }
+    }
+
     final pts = points;
     for (var idx = 0; idx < pts.length; idx++) {
       final pt = pts[idx];
       if (pt.id == excludePointId) continue;
       if (pt.planIndex == planIndex && pt.planParams != null) {
         final code = 'P${(idx + 1).toString().padLeft(2, '0')}';
+        final z = idx < geom.points.length ? geom.points[idx].z : 0.0;
         list.add(
           PlanExistingMarker(
             id: pt.id,
             code: code,
             label: pt.toPoint.trim().isNotEmpty ? pt.toPoint.trim() : code,
+            subLabel: formatQuotaLabel(z),
             params: pt.planParams!,
+            color: PlanMarkerColor.red,
           ),
         );
       }
@@ -503,9 +684,12 @@ class SurveyViewModel extends ChangeNotifier {
     _planTarget = PlanEditTarget(
       planIndex: _draft.planIndex,
       planImgPath: planImg,
-      labelText: _draft.toPoint,
+      labelText: _draft.toPoint.trim().isNotEmpty ? _draft.toPoint.trim() : 'Punto',
       initialParams: _draft.planParams,
       existingMarkers: _existingMarkersForPlan(_draft.planIndex),
+      markerColor: PlanMarkerColor.red,
+      plan1Path: cur.plan1ImgPath,
+      plan2Path: cur.plan2ImgPath,
     );
     notifyListeners();
     return true;
@@ -521,16 +705,52 @@ class SurveyViewModel extends ChangeNotifier {
       );
       return;
     }
+    final geom = geometry;
+    final idx = points.indexWhere((p) => p.id == point.id);
+    final z = (idx >= 0 && idx < geom.points.length) ? geom.points[idx].z : 0.0;
     _planTarget = PlanEditTarget(
       planIndex: point.planIndex,
       planImgPath: planImg,
-      labelText: point.toPoint,
+      labelText: point.toPoint.trim().isNotEmpty
+          ? point.toPoint.trim()
+          : 'P${(idx + 1).toString().padLeft(2, '0')}',
+      subLabel: formatQuotaLabel(z),
       initialParams: point.planParams,
       existingMarkers: _existingMarkersForPlan(
         point.planIndex,
         excludePointId: point.id,
       ),
       existingPointId: point.id,
+      markerColor: PlanMarkerColor.red,
+      plan1Path: cur.plan1ImgPath,
+      plan2Path: cur.plan2ImgPath,
+    );
+    notifyListeners();
+  }
+
+  void switchPlanEditorIndex(int newPlanIndex) {
+    final target = _planTarget;
+    if (target == null || target.planIndex == newPlanIndex) return;
+    final cur = activeProject;
+    final nextImg = newPlanIndex == 1 ? cur.plan1ImgPath : cur.plan2ImgPath;
+    if (nextImg == null) return;
+
+    _planTarget = PlanEditTarget(
+      planIndex: newPlanIndex,
+      planImgPath: nextImg,
+      labelText: target.labelText,
+      subLabel: target.subLabel,
+      initialParams: kDefaultPlanCrosshairParams,
+      existingMarkers: _existingMarkersForPlan(
+        newPlanIndex,
+        excludePointId: target.existingPointId,
+        excludeStationIndex: target.stationIndex,
+      ),
+      existingPointId: target.existingPointId,
+      stationIndex: target.stationIndex,
+      markerColor: target.markerColor,
+      plan1Path: cur.plan1ImgPath,
+      plan2Path: cur.plan2ImgPath,
     );
     notifyListeners();
   }
@@ -549,7 +769,21 @@ class SurveyViewModel extends ChangeNotifier {
     PlanEditTarget target,
     CrosshairParams params,
   ) async {
-    if (target.existingPointId != null) {
+    if (target.stationIndex != null) {
+      final list = [...stations];
+      final stIdx = target.stationIndex!;
+      if (stIdx >= 0 && stIdx < list.length) {
+        list[stIdx] = list[stIdx].copyWith(
+          planIndex: target.planIndex,
+          planParams: params,
+        );
+        unawaited(_repository.setStations(list));
+        _updateActiveProject((cur) => cur.copyWith(stations: list));
+        notifyMessage(
+          'Pin blu stazione ${stIdx + 1} salvato su Planimetria ${target.planIndex}.',
+        );
+      }
+    } else if (target.existingPointId != null) {
       final found = _allPoints.where((p) => p.id == target.existingPointId);
       if (found.isNotEmpty) {
         final updated = found.first.copyWith(
@@ -573,7 +807,15 @@ class SurveyViewModel extends ChangeNotifier {
   }
 
   Future<void> removePlanMarkerForTarget(PlanEditTarget target) async {
-    if (target.existingPointId != null) {
+    if (target.stationIndex != null) {
+      final list = [...stations];
+      final stIdx = target.stationIndex!;
+      if (stIdx >= 0 && stIdx < list.length) {
+        list[stIdx] = list[stIdx].copyWith(clearPlanParams: true);
+        unawaited(_repository.setStations(list));
+        _updateActiveProject((cur) => cur.copyWith(stations: list));
+      }
+    } else if (target.existingPointId != null) {
       final found = _allPoints.where((p) => p.id == target.existingPointId);
       if (found.isNotEmpty) {
         await updatePoint(found.first.copyWith(clearPlanParams: true));
@@ -585,7 +827,7 @@ class SurveyViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- PROJECT LIFECYCLE (Fine, Nuovo, Riapri/Modifica, Elimina) ---
+  // --- PROJECT LIFECYCLE ---
   void finishCurrentProject() {
     if (activeProject.status == ProjectStatus.closed) {
       notifyMessage('Il progetto è già chiuso e salvato in memoria.');
@@ -601,11 +843,14 @@ class SurveyViewModel extends ChangeNotifier {
     final now = DateTime.now().millisecondsSinceEpoch;
     final newId = 'proj_$now';
     final nowDate = formatLocalDateTimeInput();
+    const initialStations = [SurveyStation()];
     final newProj = SurveyProject(
       id: newId,
       projectTitle: '',
       surveyDateTime: nowDate,
       startCoordinates: '',
+      stations: initialStations,
+      distoModel: _settings.distoModel,
       status: ProjectStatus.active,
       createdAtMillis: now,
       updatedAtMillis: now,
@@ -618,12 +863,14 @@ class SurveyViewModel extends ChangeNotifier {
       projectTitle: '',
       surveyDateTime: nowDate,
       startCoordinates: '',
+      stations: initialStations,
     );
     await _repository.setActiveProjectId(newId);
     await _repository.setProjectTitle('');
     await _repository.setSurveyDateTime(nowDate);
     await _repository.setStartCoordinates('');
-    _draft = const SurveyDraftState();
+    await _repository.setStations(initialStations);
+    _draft = SurveyDraftState(fromPoint: _defaultFromPointForProject(newProj));
     notifyListeners();
 
     final uid = _authUser?.uid;
@@ -662,12 +909,16 @@ class SurveyViewModel extends ChangeNotifier {
       projectTitle: target.projectTitle,
       surveyDateTime: target.surveyDateTime,
       startCoordinates: target.startCoordinates,
+      stations: target.stations,
+      distoModel: target.distoModel,
     );
-    _draft = const SurveyDraftState();
+    _draft = SurveyDraftState(fromPoint: _defaultFromPointForProject(target));
     await _repository.setActiveProjectId(target.id);
     await _repository.setProjectTitle(target.projectTitle);
     await _repository.setSurveyDateTime(target.surveyDateTime);
     await _repository.setStartCoordinates(target.startCoordinates);
+    await _repository.setStations(target.stations);
+    await _repository.setDistoModel(target.distoModel);
     _scheduleCloudSettingsSave();
     notifyListeners();
 
@@ -713,6 +964,8 @@ class SurveyViewModel extends ChangeNotifier {
         projectTitle: '',
         surveyDateTime: formatLocalDateTimeInput(),
         startCoordinates: '',
+        stations: const [SurveyStation()],
+        distoModel: _settings.distoModel,
         status: ProjectStatus.active,
         createdAtMillis: now,
         updatedAtMillis: now,
@@ -733,12 +986,18 @@ class SurveyViewModel extends ChangeNotifier {
         projectTitle: nextActive.projectTitle,
         surveyDateTime: nextActive.surveyDateTime,
         startCoordinates: nextActive.startCoordinates,
+        stations: nextActive.stations,
+        distoModel: nextActive.distoModel,
       );
       await _repository.setActiveProjectId(nextActive.id);
       await _repository.setProjectTitle(nextActive.projectTitle);
       await _repository.setSurveyDateTime(nextActive.surveyDateTime);
       await _repository.setStartCoordinates(nextActive.startCoordinates);
-      _draft = const SurveyDraftState();
+      await _repository.setStations(nextActive.stations);
+      await _repository.setDistoModel(nextActive.distoModel);
+      _draft = SurveyDraftState(
+        fromPoint: _defaultFromPointForProject(nextActive),
+      );
       _scheduleCloudSettingsSave();
     }
     notifyListeners();
@@ -746,9 +1005,23 @@ class SurveyViewModel extends ChangeNotifier {
   }
 
   // --- DRAFT FIELDS & VOICE ---
-  void updateDraftMeasure(String value) {
-    _draft = _draft.copyWith(measure: value);
+  void updateDraftHa(String value) {
+    _draft = _draft.copyWith(ha: value);
     notifyListeners();
+  }
+
+  void updateDraftHd(String value) {
+    _draft = _draft.copyWith(hd: value, measure: value);
+    notifyListeners();
+  }
+
+  void updateDraftVd(String value) {
+    _draft = _draft.copyWith(vd: value);
+    notifyListeners();
+  }
+
+  void updateDraftMeasure(String value) {
+    updateDraftHd(value);
   }
 
   void updateDraftFromPoint(String value) {
@@ -758,6 +1031,11 @@ class SurveyViewModel extends ChangeNotifier {
 
   void updateDraftToPoint(String value) {
     _draft = _draft.copyWith(toPoint: value);
+    notifyListeners();
+  }
+
+  void updateDraftPrismHeight(String value) {
+    _draft = _draft.copyWith(prismHeight: value);
     notifyListeners();
   }
 
@@ -844,7 +1122,7 @@ class SurveyViewModel extends ChangeNotifier {
   Future<void> rerunOcr() async {
     final path = _draft.screenImgPath;
     if (path == null) {
-      notifyMessage('Scatta o scegli prima la foto dello schermo DISTO.');
+      notifyMessage('Scatta o scegli prima la foto dello schermo Nikon C-100.');
       return;
     }
     await _runOcrOnPath(path);
@@ -854,16 +1132,33 @@ class SurveyViewModel extends ChangeNotifier {
     _isOcrRunning = true;
     notifyListeners();
     try {
-      final detected =
-          await _ocrProcessor.extractMeasure(path, _settings.distoModel);
-      if (detected != null && detected.trim().isNotEmpty) {
-        _draft = _draft.copyWith(measure: detected);
-        notifyMessage('Misura rilevata: $detected m');
+      final reading = await _ocrProcessor.extractTotalStationReading(
+        path,
+        _settings.distoModel,
+      );
+      if (!reading.isEmpty) {
+        final nextHa = reading.ha.isNotEmpty ? reading.ha : _draft.ha;
+        final nextHd = reading.hd.isNotEmpty ? reading.hd : _draft.hd;
+        final nextVd = reading.vd.isNotEmpty ? reading.vd : _draft.vd;
+        _draft = _draft.copyWith(
+          ha: nextHa,
+          hd: nextHd,
+          vd: nextVd,
+          measure: nextHd.isNotEmpty ? nextHd : _draft.measure,
+        );
+        final parts = <String>[
+          if (reading.ha.isNotEmpty) 'HA: ${reading.ha}',
+          if (reading.hd.isNotEmpty) 'HD: ${reading.hd} m',
+          if (reading.vd.isNotEmpty) 'VD: ${reading.vd} m',
+        ];
+        notifyMessage('OCR C-100: ${parts.join(' · ')}');
       } else {
-        notifyMessage('Numero non rilevato chiaramente: inseriscilo a mano.');
+        notifyMessage(
+          'Valori HA/HD/VD non rilevati chiaramente: inseriscili a mano.',
+        );
       }
     } catch (_) {
-      notifyMessage('OCR non riuscito: inserisci la misura manualmente.');
+      notifyMessage('OCR non riuscito: inserisci i valori manualmente.');
     } finally {
       _isOcrRunning = false;
       notifyListeners();
@@ -1008,12 +1303,19 @@ class SurveyViewModel extends ChangeNotifier {
       return;
     }
 
-    final measureClean = _draft.measure.trim().replaceAll(',', '.');
+    final haClean = _draft.ha.trim();
+    final hdClean = _draft.hd.trim().replaceAll(',', '.');
+    final vdClean = _draft.vd.trim().replaceAll(',', '.');
+    final measureClean =
+        hdClean.isNotEmpty ? hdClean : _draft.measure.trim().replaceAll(',', '.');
     final fromClean = _draft.fromPoint.trim();
     final toClean = _draft.toPoint.trim();
+    final prismClean = _draft.prismHeight.trim().replaceAll(',', '.');
     final notesClean = _draft.notes.trim();
 
-    if (measureClean.isEmpty &&
+    if (haClean.isEmpty &&
+        measureClean.isEmpty &&
+        vdClean.isEmpty &&
         fromClean.isEmpty &&
         toClean.isEmpty &&
         notesClean.isEmpty &&
@@ -1030,12 +1332,17 @@ class SurveyViewModel extends ChangeNotifier {
       timestampMillis: DateTime.now().millisecondsSinceEpoch,
       distoModel: _settings.distoModel,
       measure: measureClean,
+      ha: haClean,
+      hd: measureClean,
+      vd: vdClean,
       screenImgPath: _draft.screenImgPath,
       fromPoint: fromClean,
       toPoint: toClean,
+      prismHeight: prismClean,
       notes: notesClean,
       planIndex: _draft.planIndex,
       planParams: _draft.planParams,
+      refDaNotes: _draft.refDaNotes.trim(),
       refDaImgPath: _draft.refDaImgPath,
       refDaRawPath: _draft.refDaRawPath,
       refDaParams: _draft.refDaParams,
@@ -1047,7 +1354,10 @@ class SurveyViewModel extends ChangeNotifier {
     final id = await _repository.addPoint(point);
     final savedPoint = point.copyWith(id: id);
     _allPoints = [..._allPoints, savedPoint];
-    _draft = SurveyDraftState(planIndex: _draft.planIndex);
+    _draft = SurveyDraftState(
+      planIndex: _draft.planIndex,
+      fromPoint: _defaultFromPointForProject(cur),
+    );
 
     final updatedProject = cur.copyWith(
       updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
@@ -1070,8 +1380,14 @@ class SurveyViewModel extends ChangeNotifier {
   }
 
   Future<void> updatePoint(SurveyPoint point) async {
+    final hdClean = point.hd.trim().replaceAll(',', '.');
+    final measureClean =
+        hdClean.isNotEmpty ? hdClean : point.measure.trim().replaceAll(',', '.');
     final clean = point.copyWith(
-      measure: point.measure.trim().replaceAll(',', '.'),
+      measure: measureClean,
+      hd: measureClean,
+      vd: point.vd.trim().replaceAll(',', '.'),
+      prismHeight: point.prismHeight.trim().replaceAll(',', '.'),
     );
     await _repository.updatePoint(clean);
     _allPoints = _allPoints.map((p) => p.id == clean.id ? clean : p).toList();
@@ -1125,6 +1441,7 @@ class SurveyViewModel extends ChangeNotifier {
     try {
       final files = await _exportManager.generateExportFiles(
         points: pts,
+        stations: cur.stations,
         projectTitle: cur.projectTitle,
         format: format,
         surveyDateTime: cur.surveyDateTime,

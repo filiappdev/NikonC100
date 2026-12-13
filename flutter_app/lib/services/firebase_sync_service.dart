@@ -111,60 +111,39 @@ class FirebaseSyncService {
       }
     }
 
-    final provider = GoogleAuthProvider()
-      ..addScope('email')
-      ..addScope('profile')
-      ..setCustomParameters({'prompt': 'select_account'});
-
     try {
       if (kIsWeb) {
+        final provider = GoogleAuthProvider()
+          ..addScope('email')
+          ..addScope('profile')
+          ..setCustomParameters({'prompt': 'select_account'});
         final cred = await _auth!.signInWithPopup(provider);
         return cred.user;
       }
 
+      // On Android & iOS use pure native GoogleSignIn (Google Play Services / ASWebAuthenticationSession),
+      // avoiding Firebase WebView/CustomTabs flows that trigger 'action not permitted'.
+      final googleSignIn = _createGoogleSignIn();
       try {
-        final googleSignIn = _createGoogleSignIn();
-        try {
-          await googleSignIn.signOut();
-        } catch (_) {}
-        final googleUser = await googleSignIn.signIn();
-        if (googleUser == null) return null;
+        await googleSignIn.signOut();
+      } catch (_) {}
 
-        final googleAuth = await googleUser.authentication;
-        if (googleAuth.idToken != null || googleAuth.accessToken != null) {
-          final credential = GoogleAuthProvider.credential(
-            accessToken: googleAuth.accessToken,
-            idToken: googleAuth.idToken,
-          );
-          final result = await _auth!.signInWithCredential(credential);
-          return result.user;
-        }
-      } on PlatformException catch (e) {
-        final msg = (e.message ?? '').toLowerCase();
-        if (e.code == 'sign_in_canceled' ||
-            e.code == 'canceled' ||
-            msg.contains('12501')) {
-          return null;
-        }
-        if (e.code == 'network_error' || msg.contains('apiexception: 7')) {
-          throw const FirebaseAuthFriendlyException(
-            'Connessione assente durante accesso Google.',
-          );
-        }
-        if (kDebugMode) {
-          debugPrint(
-            'Native GoogleSignIn fallback to browser OAuth (${e.code}): ${e.message}',
-          );
-        }
-      } catch (e) {
-        if (e is FirebaseAuthFriendlyException) rethrow;
-        if (kDebugMode) {
-          debugPrint('Native GoogleSignIn fallback to browser OAuth: $e');
-        }
+      final googleUser = await googleSignIn.signIn();
+      if (googleUser == null) return null;
+
+      final googleAuth = await googleUser.authentication;
+      if (googleAuth.idToken == null && googleAuth.accessToken == null) {
+        throw const FirebaseAuthFriendlyException(
+          'Token Google non disponibile: verifica google-services.json e client OAuth Android su Firebase.',
+        );
       }
 
-      final webFlowResult = await _auth!.signInWithProvider(provider);
-      return webFlowResult.user;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final result = await _auth!.signInWithCredential(credential);
+      return result.user;
     } on FirebaseAuthFriendlyException {
       rethrow;
     } on FirebaseAuthException catch (e) {
@@ -174,57 +153,47 @@ class FirebaseSyncService {
         case 'web-context-canceled':
         case 'canceled':
           return null;
-        case 'popup-blocked':
-          throw const FirebaseAuthFriendlyException(
-            'Popup bloccato dal browser: abilita i popup per accedere con Google.',
-          );
         case 'network-request-failed':
           throw const FirebaseAuthFriendlyException(
             'Connessione assente: controlla la rete e riprova.',
-          );
-        case 'unauthorized-domain':
-          throw const FirebaseAuthFriendlyException(
-            'Dominio non ancora autorizzato in Firebase Authentication.',
           );
         case 'operation-not-allowed':
           throw const FirebaseAuthFriendlyException(
             'Provider Google non abilitato in Firebase Authentication.',
           );
+        case 'invalid-credential':
         case 'invalid-cert-hash':
           throw const FirebaseAuthFriendlyException(
-            'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
+            'Credenziale o impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
           );
         default:
-          if (e.code.contains('cert')) {
-            throw const FirebaseAuthFriendlyException(
-              'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
-            );
-          }
           throw FirebaseAuthFriendlyException(
             'Errore accesso Google (${e.code}).',
           );
       }
     } on PlatformException catch (e) {
-      final msg = (e.message ?? '').toLowerCase();
-      if (e.code == 'sign_in_canceled' ||
-          e.code == 'canceled' ||
-          msg.contains('12501')) {
+      final codeLower = e.code.toLowerCase();
+      final msgLower = (e.message ?? '').toLowerCase();
+      if (codeLower == 'sign_in_canceled' ||
+          codeLower == 'canceled' ||
+          msgLower.contains('12501')) {
         return null;
       }
-      if (e.code == 'network_error') {
+      if (codeLower == 'network_error' || msgLower.contains('apiexception: 7')) {
         throw const FirebaseAuthFriendlyException(
           'Connessione assente durante accesso Google.',
         );
       }
-      if (e.code == 'invalid_cert_hash' ||
-          msg.contains('invalid_cert_hash') ||
-          msg.contains('cert')) {
+      if (codeLower == 'sign_in_failed' ||
+          msgLower.contains('apiexception: 10') ||
+          msgLower.contains('12500') ||
+          msgLower.contains('developer_error')) {
         throw const FirebaseAuthFriendlyException(
-          'Impronta SHA-1 / SHA-256 non registrata su Firebase per com.filiappdev.app.rilievonic100.android.',
+          'Configurazione Android Google Sign-In incompleta: registra SHA-1 della chiave release su Firebase (rilievo-nc100-app) per com.filiappdev.app.rilievonic100.android e rigenera google-services.json.',
         );
       }
       throw FirebaseAuthFriendlyException(
-        'Accesso Google mobile non riuscito (${e.code}). Aggiungi SHA-1 e google-services.json su Firebase per com.filiappdev.app.rilievonic100.android.',
+        'Accesso Google mobile non riuscito (${e.code}). Verifica SHA-1 e google-services.json su Firebase.',
       );
     } catch (_) {
       throw const FirebaseAuthFriendlyException(
@@ -255,11 +224,23 @@ class FirebaseSyncService {
     return snap.docs.map((doc) {
       final d = doc.data();
       final now = DateTime.now().millisecondsSinceEpoch;
+      final projId = (d['projectId'] as String?)?.trim().isNotEmpty == true
+          ? (d['projectId'] as String)
+          : ((d['localId'] as String?)?.trim().isNotEmpty == true
+              ? (d['localId'] as String)
+              : doc.id);
+      final startCoords = (d['startCoordinates'] as String?) ?? '';
       return SurveyProject(
-        id: (d['localId'] as String?) ?? doc.id,
+        id: projId,
         projectTitle: (d['projectTitle'] as String?) ?? '',
         surveyDateTime: (d['surveyDateTime'] as String?) ?? '',
-        startCoordinates: (d['startCoordinates'] as String?) ?? '',
+        startCoordinates: startCoords,
+        stations: SurveyStation.normalizeList(
+          d['stations'],
+          legacyStationName: d['stationName'] as String?,
+          legacyStationHeight: (d['stationHeight'] as String?) ?? startCoords,
+        ),
+        distoModel: DistoModel.fromName(d['distoModel'] as String?),
         status: ProjectStatus.fromName(d['status'] as String?),
         createdAtMillis: (d['createdAtMillis'] as num?)?.toInt() ?? now,
         updatedAtMillis: (d['updatedAtMillis'] as num?)?.toInt() ?? now,
@@ -270,12 +251,27 @@ class FirebaseSyncService {
   Future<void> saveOrUpdateCloudProject(
       String uid, SurveyProject project) async {
     if (!isReady) return;
-    final ref = _db!.doc('users/$uid/projects/${_clip(project.id, 80)}');
+    final safeId = _safeDocId(project.id);
+    final ref = _db!.doc('users/$uid/projects/$safeId');
     final snap = await ref.get();
+    final stationsPayload =
+        (project.stations.isEmpty ? const [SurveyStation()] : project.stations)
+            .take(20)
+            .map((s) => s.copyWith(
+                  name: _clip(s.name, 160),
+                  height: _clip(s.height, 32),
+                  planParams: s.planParams != null
+                      ? _clampParams(s.planParams!)
+                      : null,
+                ).toMap())
+            .toList();
+
     final payload = {
       'projectTitle': _clip(project.projectTitle, 160),
       'surveyDateTime': _clip(project.surveyDateTime, 64),
       'startCoordinates': _clip(project.startCoordinates, 96),
+      'stations': stationsPayload,
+      'distoModel': project.distoModel.wireName,
       'status': project.status.wireName,
       'updatedAtMillis': project.updatedAtMillis,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -285,7 +281,7 @@ class FirebaseSyncService {
     } else {
       await ref.set({
         'ownerId': uid,
-        'localId': _clip(project.id, 80),
+        'projectId': safeId,
         ...payload,
         'createdAtMillis': project.createdAtMillis,
         'createdAt': FieldValue.serverTimestamp(),
@@ -295,7 +291,7 @@ class FirebaseSyncService {
 
   Future<void> deleteCloudProject(String uid, String projectId) async {
     if (!isReady) return;
-    await _db!.doc('users/$uid/projects/${_clip(projectId, 80)}').delete();
+    await _db!.doc('users/$uid/projects/${_safeDocId(projectId)}').delete();
   }
 
   Future<List<SurveyPoint>> loadCloudPoints(String uid) async {
@@ -311,18 +307,25 @@ class FirebaseSyncService {
       final d = doc.data();
       final planMap = d['planParams'] as Map<String, dynamic>?;
       final rawPlanIndex = (d['planIndex'] as num?)?.toInt() ?? 1;
+      final measureVal = (d['measure'] as String?) ?? '';
+      final hdVal = (d['hd'] as String?) ?? '';
       return SurveyPoint(
         id: (d['localId'] as num?)?.toInt() ?? 0,
         projectId: (d['projectId'] as String?) ?? 'proj_initial',
         timestampMillis: (d['timestampMillis'] as num?)?.toInt() ??
             DateTime.now().millisecondsSinceEpoch,
         distoModel: DistoModel.fromName(d['distoModel'] as String?),
-        measure: (d['measure'] as String?) ?? '',
+        measure: measureVal,
+        ha: (d['ha'] as String?) ?? '',
+        hd: hdVal.isNotEmpty ? hdVal : measureVal,
+        vd: (d['vd'] as String?) ?? '',
         fromPoint: (d['fromPoint'] as String?) ?? '',
         toPoint: (d['toPoint'] as String?) ?? '',
+        prismHeight: (d['prismHeight'] as String?) ?? '',
         notes: (d['notes'] as String?) ?? '',
         planIndex: rawPlanIndex == 2 ? 2 : 1,
         planParams: planMap != null ? CrosshairParams.fromMap(planMap) : null,
+        refDaNotes: (d['refDaNotes'] as String?) ?? '',
         refDaParams: CrosshairParams.fromMap(
           d['refDaParams'] as Map<String, dynamic>?,
         ),
@@ -335,19 +338,28 @@ class FirebaseSyncService {
 
   Future<void> saveCloudPoint(String uid, SurveyPoint point) async {
     if (!isReady) return;
+    final hdOrMeasure = _clip(
+      point.hd.trim().isNotEmpty ? point.hd : point.measure,
+      32,
+    );
     await _db!.doc('users/$uid/surveyPoints/pt_${point.id}').set({
       'ownerId': uid,
       'localId': point.id,
-      'projectId': _clip(point.projectId, 80),
+      'projectId': _safeDocId(point.projectId),
       'timestampMillis': point.timestampMillis,
       'distoModel': point.distoModel.wireName,
-      'measure': _clip(point.measure, 32),
+      'measure': hdOrMeasure,
+      'ha': _clip(point.ha, 32),
+      'hd': _clip(point.hd, 32),
+      'vd': _clip(point.vd, 32),
       'fromPoint': _clip(point.fromPoint, 200),
       'toPoint': _clip(point.toPoint, 200),
+      'prismHeight': _clip(point.prismHeight, 32),
       'notes': _clip(point.notes, 1000),
       'planIndex': point.planIndex == 2 ? 2 : 1,
       'planParams':
           point.planParams != null ? _clampParams(point.planParams!).toMap() : null,
+      'refDaNotes': _clip(point.refDaNotes, 500),
       'refDaParams': _clampParams(point.refDaParams).toMap(),
       'refAParams': _clampParams(point.refAParams).toMap(),
       'createdAt': FieldValue.serverTimestamp(),
@@ -357,16 +369,25 @@ class FirebaseSyncService {
 
   Future<void> updateCloudPoint(String uid, SurveyPoint point) async {
     if (!isReady) return;
+    final hdOrMeasure = _clip(
+      point.hd.trim().isNotEmpty ? point.hd : point.measure,
+      32,
+    );
     await _db!.doc('users/$uid/surveyPoints/pt_${point.id}').update({
-      'projectId': _clip(point.projectId, 80),
+      'projectId': _safeDocId(point.projectId),
       'distoModel': point.distoModel.wireName,
-      'measure': _clip(point.measure, 32),
+      'measure': hdOrMeasure,
+      'ha': _clip(point.ha, 32),
+      'hd': _clip(point.hd, 32),
+      'vd': _clip(point.vd, 32),
       'fromPoint': _clip(point.fromPoint, 200),
       'toPoint': _clip(point.toPoint, 200),
+      'prismHeight': _clip(point.prismHeight, 32),
       'notes': _clip(point.notes, 1000),
       'planIndex': point.planIndex == 2 ? 2 : 1,
       'planParams':
           point.planParams != null ? _clampParams(point.planParams!).toMap() : null,
+      'refDaNotes': _clip(point.refDaNotes, 500),
       'refDaParams': _clampParams(point.refDaParams).toMap(),
       'refAParams': _clampParams(point.refAParams).toMap(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -392,12 +413,28 @@ class FirebaseSyncService {
     final doc = await _db!.doc('users/$uid/settings/preferences').get();
     if (!doc.exists || doc.data() == null) return null;
     final d = doc.data()!;
+    final startCoords = (d['startCoordinates'] as String?) ?? '';
+    final rawPref = d['themePreference'] as String?;
+    final themePref = (rawPref != null && rawPref.isNotEmpty)
+        ? ThemePreference.fromWire(rawPref)
+        : (d.containsKey('isDarkTheme')
+            ? ((d['isDarkTheme'] as bool? ?? false)
+                ? ThemePreference.dark
+                : ThemePreference.light)
+            : ThemePreference.system);
+
     return SurveySettings(
+      themePreference: themePref,
+      isDarkTheme: themePref == ThemePreference.dark,
       projectTitle: (d['projectTitle'] as String?) ?? '',
       surveyDateTime: (d['surveyDateTime'] as String?) ?? '',
-      startCoordinates: (d['startCoordinates'] as String?) ?? '',
+      startCoordinates: startCoords,
+      stations: SurveyStation.normalizeList(
+        d['stations'],
+        legacyStationName: d['stationName'] as String?,
+        legacyStationHeight: (d['stationHeight'] as String?) ?? startCoords,
+      ),
       distoModel: DistoModel.fromName(d['distoModel'] as String?),
-      isDarkTheme: (d['isDarkTheme'] as bool?) ?? false,
       activeProjectId:
           ((d['activeProjectId'] as String?) ?? '').trim().isNotEmpty
               ? (d['activeProjectId'] as String)
@@ -409,28 +446,43 @@ class FirebaseSyncService {
     if (!isReady) return;
     final ref = _db!.doc('users/$uid/settings/preferences');
     final snap = await ref.get();
+    final stationsPayload =
+        (settings.stations.isEmpty ? const [SurveyStation()] : settings.stations)
+            .take(20)
+            .map((s) => s.copyWith(
+                  name: _clip(s.name, 160),
+                  height: _clip(s.height, 32),
+                  planParams: s.planParams != null
+                      ? _clampParams(s.planParams!)
+                      : null,
+                ).toMap())
+            .toList();
+
+    final updateData = {
+      'projectTitle': _clip(settings.projectTitle, 160),
+      'surveyDateTime': _clip(settings.surveyDateTime, 64),
+      'startCoordinates': _clip(settings.startCoordinates, 96),
+      'stations': stationsPayload,
+      'distoModel': settings.distoModel.wireName,
+      'themePreference': settings.themePreference.wireName,
+      'isDarkTheme': settings.isDarkTheme,
+      'activeProjectId': _safeDocId(settings.activeProjectId),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
     if (snap.exists) {
-      await ref.update({
-        'projectTitle': _clip(settings.projectTitle, 160),
-        'surveyDateTime': _clip(settings.surveyDateTime, 64),
-        'startCoordinates': _clip(settings.startCoordinates, 96),
-        'distoModel': settings.distoModel.wireName,
-        'isDarkTheme': settings.isDarkTheme,
-        'activeProjectId': _clip(settings.activeProjectId, 80),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      await ref.update(updateData);
     } else {
       await ref.set({
         'ownerId': uid,
-        'projectTitle': _clip(settings.projectTitle, 160),
-        'surveyDateTime': _clip(settings.surveyDateTime, 64),
-        'startCoordinates': _clip(settings.startCoordinates, 96),
-        'distoModel': settings.distoModel.wireName,
-        'isDarkTheme': settings.isDarkTheme,
-        'activeProjectId': _clip(settings.activeProjectId, 80),
-        'updatedAt': FieldValue.serverTimestamp(),
+        ...updateData,
       });
     }
+  }
+
+  String _safeDocId(String raw) {
+    final clean = raw.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final clipped = clean.length > 128 ? clean.substring(0, 128) : clean;
+    return clipped.isEmpty ? 'proj_initial' : clipped;
   }
 
   String _clip(String value, int maxLen) =>

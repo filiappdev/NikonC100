@@ -90,10 +90,14 @@ class PlanCompositeMarker {
   const PlanCompositeMarker({
     required this.params,
     required this.label,
+    this.subLabel = '',
+    this.color = PlanMarkerColor.red,
   });
 
   final CrosshairParams params;
   final String label;
+  final String subLabel;
+  final PlanMarkerColor color;
 }
 
 class CrosshairPainter extends CustomPainter {
@@ -123,11 +127,15 @@ class PlanMarkersPainter extends CustomPainter {
     this.existingMarkers = const [],
     this.activeParams,
     this.activeLabel = '',
+    this.activeSubLabel = '',
+    this.activeColor = PlanMarkerColor.red,
   }) : super(repaint: CrosshairReticleCache.version);
 
   final List<PlanExistingMarker> existingMarkers;
   final CrosshairParams? activeParams;
   final String activeLabel;
+  final String activeSubLabel;
+  final PlanMarkerColor activeColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -137,7 +145,9 @@ class PlanMarkersPainter extends CustomPainter {
         size,
         marker.params,
         marker.label.trim().isNotEmpty ? marker.label : marker.code,
+        subLabel: marker.subLabel,
         isSecondary: true,
+        color: marker.color,
       );
     }
     if (activeParams != null) {
@@ -146,6 +156,8 @@ class PlanMarkersPainter extends CustomPainter {
         size,
         activeParams!,
         activeLabel.trim().isNotEmpty ? activeLabel : 'Punto',
+        subLabel: activeSubLabel,
+        color: activeColor,
       );
     }
   }
@@ -156,7 +168,9 @@ class PlanMarkersPainter extends CustomPainter {
         oldDelegate.activeParams?.xPct != activeParams?.xPct ||
         oldDelegate.activeParams?.yPct != activeParams?.yPct ||
         oldDelegate.activeParams?.scale != activeParams?.scale ||
-        oldDelegate.activeLabel != activeLabel;
+        oldDelegate.activeLabel != activeLabel ||
+        oldDelegate.activeSubLabel != activeSubLabel ||
+        oldDelegate.activeColor != activeColor;
   }
 }
 
@@ -213,64 +227,183 @@ void drawCrosshairOnCanvas(
   canvas.restore();
 }
 
+void _drawMapPinShape(
+  Canvas canvas,
+  double cx,
+  double cy,
+  double pinHeight,
+  Color fillColor,
+  Color strokeColor,
+) {
+  final r = pinHeight * 0.34;
+  final headY = cy - pinHeight + r;
+
+  final path = Path()
+    ..moveTo(cx, cy)
+    ..cubicTo(
+      cx - r * 0.45,
+      cy - pinHeight * 0.32,
+      cx - r,
+      headY + r * 0.55,
+      cx - r,
+      headY,
+    )
+    ..arcTo(
+      Rect.fromCircle(center: Offset(cx, headY), radius: r),
+      math.pi,
+      math.pi,
+      false,
+    )
+    ..cubicTo(
+      cx + r,
+      headY + r * 0.55,
+      cx + r * 0.45,
+      cy - pinHeight * 0.32,
+      cx,
+      cy,
+    )
+    ..close();
+
+  canvas.drawShadow(path, Colors.black.withValues(alpha: 0.4), 3.0, false);
+
+  canvas.drawPath(
+    path,
+    Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.fill,
+  );
+  canvas.drawPath(
+    path,
+    Paint()
+      ..color = Colors.white
+      ..strokeWidth = math.max(1.5, pinHeight * 0.08)
+      ..style = PaintingStyle.stroke,
+  );
+
+  // Inner circle in pin head
+  canvas.drawCircle(
+    Offset(cx, headY),
+    r * 0.38,
+    Paint()..color = Colors.white,
+  );
+
+  // Pinpoint anchor at exact tip (cx, cy)
+  final tipRadius = math.max(1.8, pinHeight * 0.075);
+  canvas.drawCircle(
+    Offset(cx, cy),
+    tipRadius,
+    Paint()..color = strokeColor,
+  );
+  canvas.drawCircle(
+    Offset(cx, cy),
+    tipRadius,
+    Paint()
+      ..color = Colors.white
+      ..strokeWidth = math.max(1.0, pinHeight * 0.04)
+      ..style = PaintingStyle.stroke,
+  );
+}
+
 void drawPlanMarkerOnCanvas(
   Canvas canvas,
   Size size,
   CrosshairParams params,
   String labelText, {
+  String subLabel = '',
   bool isSecondary = false,
+  PlanMarkerColor color = PlanMarkerColor.red,
 }) {
   final w = size.width;
   final h = size.height;
   if (w <= 0 || h <= 0) return;
 
+  final isBlue = color == PlanMarkerColor.blue;
+  final fillColor = isBlue ? const Color(0xFF2563EB) : const Color(0xFFDC2626);
+  final textColor = isBlue
+      ? const Color(0xFF1D4ED8)
+      : (isSecondary ? const Color(0xFF991B1B) : const Color(0xFFDC2626));
+
   if (isSecondary) {
     canvas.saveLayer(
       Rect.fromLTWH(0, 0, w, h),
-      Paint()..color = Colors.white.withValues(alpha: 0.72),
+      Paint()..color = Colors.white.withValues(alpha: 0.85),
     );
   } else {
     canvas.save();
   }
 
-  drawCrosshairOnCanvas(canvas, size, params, sizeFactor: 0.16);
+  final cx = (w * params.xPct) / 100.0;
+  final cy = (h * params.yPct) / 100.0;
+  final minSide = math.min(w, h);
+  final double pinHeight =
+      (minSide * 0.075 * params.scale).clamp(18.0, 84.0).toDouble();
+
+  _drawMapPinShape(canvas, cx, cy, pinHeight, fillColor, textColor);
 
   final cleanLabel = labelText.trim();
-  if (cleanLabel.isNotEmpty) {
-    final cx = (w * params.xPct) / 100.0;
-    final cy = (h * params.yPct) / 100.0;
-    final minSide = math.min(w, h);
-    final reticleSize = minSide * 0.16 * params.scale;
-    final double fontSize = (minSide * 0.025).clamp(11.0, 34.0).toDouble();
-    final padX = math.max(6.0, fontSize * 0.42);
-    final padY = math.max(3.0, fontSize * 0.24);
-    final maxTextW = math.max(60.0, w * 0.42);
+  final cleanSub = subLabel.trim();
+  if (cleanLabel.isNotEmpty || cleanSub.isNotEmpty) {
+    final double fontSize = (minSide * 0.023).clamp(11.0, 30.0).toDouble();
+    final double subFontSize = math.max(9.0, fontSize * 0.82);
+    final double padX = math.max(6.0, fontSize * 0.42);
+    final double padY = math.max(3.0, fontSize * 0.24);
+    final double lineGap =
+        (cleanLabel.isNotEmpty && cleanSub.isNotEmpty)
+            ? math.max(2.0, fontSize * 0.16)
+            : 0.0;
+    final double maxTextW = math.max(70.0, w * 0.42);
 
-    final tp = TextPainter(
-      text: TextSpan(
-        text: cleanLabel,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w700,
-          color: isSecondary ? const Color(0xFF991B1B) : const Color(0xFFDC2626),
+    TextPainter? mainTp;
+    if (cleanLabel.isNotEmpty) {
+      mainTp = TextPainter(
+        text: TextSpan(
+          text: cleanLabel,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
         ),
-      ),
-      maxLines: 1,
-      ellipsis: '…',
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: maxTextW);
+        maxLines: 1,
+        ellipsis: '…',
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: maxTextW);
+    }
 
-    final boxW = tp.width + padX * 2;
-    final boxH = tp.height + padY * 2;
-    final gap = math.max(6.0, reticleSize * 0.56);
+    TextPainter? subTp;
+    if (cleanSub.isNotEmpty) {
+      subTp = TextPainter(
+        text: TextSpan(
+          text: cleanSub,
+          style: TextStyle(
+            fontSize: subFontSize,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'JetBrainsMono',
+            color: const Color(0xFF334155),
+          ),
+        ),
+        maxLines: 1,
+        ellipsis: '…',
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: maxTextW);
+    }
+
+    final textW = math.max(mainTp?.width ?? 0.0, subTp?.width ?? 0.0);
+    final contentH = (mainTp?.height ?? 0.0) +
+        lineGap +
+        (subTp?.height ?? 0.0);
+    final boxW = textW + padX * 2;
+    final boxH = contentH + padY * 2;
+    final gap = math.max(6.0, pinHeight * 0.42);
 
     var boxX = cx + gap;
     if (boxX + boxW > w - 4) {
       boxX = cx - gap - boxW;
     }
     boxX = boxX.clamp(4.0, math.max(4.0, w - boxW - 4.0)).toDouble();
-    final double boxY =
-        (cy - boxH / 2.0).clamp(4.0, math.max(4.0, h - boxH - 4.0)).toDouble();
+    final double boxY = (cy - pinHeight * 0.65 - boxH / 2.0)
+        .clamp(4.0, math.max(4.0, h - boxH - 4.0))
+        .toDouble();
 
     final radius = Radius.circular(math.max(4.0, fontSize * 0.3));
     final rrect = RRect.fromRectAndRadius(
@@ -281,20 +414,25 @@ void drawPlanMarkerOnCanvas(
     canvas.drawRRect(
       rrect,
       Paint()
-        ..color = Colors.white.withValues(alpha: isSecondary ? 0.86 : 0.96)
+        ..color = Colors.white.withValues(alpha: isSecondary ? 0.90 : 0.97)
         ..style = PaintingStyle.fill,
     );
     canvas.drawRRect(
       rrect,
       Paint()
-        ..color = isSecondary
-            ? const Color(0xFFDC2626).withValues(alpha: 0.75)
-            : const Color(0xFFDC2626)
+        ..color = fillColor
         ..strokeWidth = math.max(1.5, minSide * 0.0028)
         ..style = PaintingStyle.stroke,
     );
 
-    tp.paint(canvas, Offset(boxX + padX, boxY + padY));
+    var cursorY = boxY + padY;
+    if (mainTp != null) {
+      mainTp.paint(canvas, Offset(boxX + padX, cursorY));
+      cursorY += mainTp.height + lineGap;
+    }
+    if (subTp != null) {
+      subTp.paint(canvas, Offset(boxX + padX, cursorY));
+    }
   }
 
   canvas.restore();
@@ -343,8 +481,6 @@ Future<Uint8List?> renderCompositePlanJpeg(
   final file = File(planImagePath);
   if (!await file.exists()) return null;
 
-  await CrosshairReticleCache.ensureLoaded();
-
   final bytes = await file.readAsBytes();
   final codec = await ui.instantiateImageCodec(bytes);
   final frame = await codec.getNextFrame();
@@ -357,7 +493,14 @@ Future<Uint8List?> renderCompositePlanJpeg(
   final canvas = Canvas(recorder);
   canvas.drawImage(uiImage, Offset.zero, Paint());
   for (final marker in markers) {
-    drawPlanMarkerOnCanvas(canvas, Size(w, h), marker.params, marker.label);
+    drawPlanMarkerOnCanvas(
+      canvas,
+      Size(w, h),
+      marker.params,
+      marker.label,
+      subLabel: marker.subLabel,
+      color: marker.color,
+    );
   }
 
   final picture = recorder.endRecording();

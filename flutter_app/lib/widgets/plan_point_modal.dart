@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
@@ -11,13 +12,15 @@ class PlanPointModal extends StatefulWidget {
     super.key,
     required this.target,
     required this.onConfirm,
-    this.onRemoveMarker,
+    required this.onSwitchPlan,
+    required this.onRemove,
     required this.onCancel,
   });
 
   final PlanEditTarget target;
   final ValueChanged<CrosshairParams> onConfirm;
-  final VoidCallback? onRemoveMarker;
+  final ValueChanged<int> onSwitchPlan;
+  final VoidCallback onRemove;
   final VoidCallback onCancel;
 
   @override
@@ -28,12 +31,26 @@ class _PlanPointModalState extends State<PlanPointModal> {
   late CrosshairParams _params;
   double _aspectRatio = 4 / 3;
 
+  bool get _isBlue => widget.target.markerColor == PlanMarkerColor.blue;
+  Color get _accentColor =>
+      _isBlue ? AppColors.stationBlue : AppColors.crosshairRed;
+
+  bool get _canSwitchPlans =>
+      widget.target.plan1Path != null && widget.target.plan2Path != null;
+
   @override
   void initState() {
     super.initState();
     _params = widget.target.initialParams ?? kDefaultPlanCrosshairParams;
-    CrosshairReticleCache.ensureLoaded();
     _resolveAspectRatio();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlanPointModal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.target.planImgPath != widget.target.planImgPath) {
+      _resolveAspectRatio();
+    }
   }
 
   Future<void> _resolveAspectRatio() async {
@@ -54,17 +71,17 @@ class _PlanPointModalState extends State<PlanPointModal> {
     if (boxSize.width <= 0 || boxSize.height <= 0) return;
     setState(() {
       _params = _params.copyWith(
-        xPct: ((localPos.dx / boxSize.width) * 100.0).clamp(3.0, 97.0),
-        yPct: ((localPos.dy / boxSize.height) * 100.0).clamp(3.0, 97.0),
+        xPct: ((localPos.dx / boxSize.width) * 100.0).clamp(2.0, 98.0),
+        yPct: ((localPos.dy / boxSize.height) * 100.0).clamp(2.0, 98.0),
       );
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final labelPreview = widget.target.labelText.trim().isNotEmpty
+    final label = widget.target.labelText.trim().isNotEmpty
         ? widget.target.labelText.trim()
-        : 'Punto';
+        : (_isBlue ? 'STAZIONE' : 'Punto');
 
     return PopScope(
       canPop: false,
@@ -73,65 +90,73 @@ class _PlanPointModalState extends State<PlanPointModal> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: SafeArea(
-          child: Column(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF141210),
+          foregroundColor: Colors.white,
+          leading: IconButton(
+            onPressed: widget.onCancel,
+            icon: const Icon(Icons.close),
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: widget.onCancel,
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Posiziona su Planimetria ${widget.target.planIndex}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            'Etichetta casella 3: "$labelPreview"',
-                            style: const TextStyle(
-                              color: Color(0xFFD6D3D1),
-                              fontSize: 12,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (widget.onRemoveMarker != null &&
-                        widget.target.initialParams != null)
-                      TextButton.icon(
-                        onPressed: widget.onRemoveMarker,
-                        icon: const Icon(Icons.delete_outline,
-                            color: Color(0xFFFCA5A5), size: 18),
-                        label: const Text(
-                          'Rimuovi',
-                          style: TextStyle(
-                            color: Color(0xFFFCA5A5),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                  ],
+              Text(
+                _isBlue
+                    ? 'Pin BLU Stazione · Plan ${widget.target.planIndex}'
+                    : 'Pin ROSSO Punto · Plan ${widget.target.planIndex}',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
+              Text(
+                widget.target.subLabel.isNotEmpty
+                    ? '$label (${widget.target.subLabel})'
+                    : label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: _isBlue ? const Color(0xFF93C5FD) : AppColors.distoOrangeDark,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            if (_canSwitchPlans)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: SegmentedButton<int>(
+                  style: SegmentedButton.styleFrom(
+                    backgroundColor: const Color(0xFF292420),
+                    foregroundColor: Colors.white70,
+                    selectedBackgroundColor: _accentColor,
+                    selectedForegroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('P1')),
+                    ButtonSegment(value: 2, label: Text('P2')),
+                  ],
+                  selected: {widget.target.planIndex},
+                  onSelectionChanged: (sel) {
+                    if (sel.isNotEmpty) {
+                      HapticFeedback.selectionClick();
+                      widget.onSwitchPlan(sel.first);
+                    }
+                  },
+                ),
+              ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: Column(
+            children: [
               const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: Text(
-                  'Tocca o trascina sulla planimetria per posizionare il reticolo e la relativa etichetta',
+                  'Tocca o trascina sulla planimetria per posizionare la punta del pin',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFFD6D3D1), fontSize: 12),
                 ),
@@ -139,7 +164,7 @@ class _PlanPointModalState extends State<PlanPointModal> {
               Expanded(
                 child: Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     child: AspectRatio(
                       aspectRatio: _aspectRatio,
                       child: LayoutBuilder(
@@ -157,10 +182,9 @@ class _PlanPointModalState extends State<PlanPointModal> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: AppColors.crosshairRed,
+                                  color: _accentColor,
                                   width: 2,
                                 ),
-                                color: const Color(0xFF1C1917),
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
@@ -169,14 +193,16 @@ class _PlanPointModalState extends State<PlanPointModal> {
                                   children: [
                                     Image.file(
                                       File(widget.target.planImgPath),
-                                      fit: BoxFit.contain,
+                                      fit: BoxFit.cover,
                                     ),
                                     CustomPaint(
                                       painter: PlanMarkersPainter(
                                         existingMarkers:
                                             widget.target.existingMarkers,
                                         activeParams: _params,
-                                        activeLabel: labelPreview,
+                                        activeLabel: label,
+                                        activeSubLabel: widget.target.subLabel,
+                                        activeColor: widget.target.markerColor,
                                       ),
                                     ),
                                   ],
@@ -195,87 +221,82 @@ class _PlanPointModalState extends State<PlanPointModal> {
                   color: Color(0xFF1C1917),
                   borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
                       children: [
                         Expanded(
-                          child: _PlanSliderRow(
-                            label: 'Posizione X',
-                            valueText: '${_params.xPct.toStringAsFixed(1)}%',
-                            value: _params.xPct,
-                            min: 3,
-                            max: 97,
-                            onChanged: (v) => setState(
-                              () => _params = _params.copyWith(xPct: v),
+                          child: Text(
+                            'X: ${_params.xPct.toStringAsFixed(1)}% · Y: ${_params.yPct.toStringAsFixed(1)}%',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontFamily: AppTheme.fontMono,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _PlanSliderRow(
-                            label: 'Posizione Y',
-                            valueText: '${_params.yPct.toStringAsFixed(1)}%',
-                            value: _params.yPct,
-                            min: 3,
-                            max: 97,
-                            onChanged: (v) => setState(
-                              () => _params = _params.copyWith(yPct: v),
-                            ),
+                        Text(
+                          'Dim: ${_params.scale.toStringAsFixed(2)}x',
+                          style: const TextStyle(
+                            color: AppColors.distoOrangeDark,
+                            fontFamily: AppTheme.fontMono,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ],
                     ),
-                    _PlanSliderRow(
-                      label: 'Dimensione reticolo',
-                      valueText: '${_params.scale.toStringAsFixed(2)}x',
-                      value: _params.scale,
-                      min: 0.3,
-                      max: 2.0,
-                      onChanged: (v) => setState(
-                        () => _params = _params.copyWith(scale: v),
-                      ),
+                    Slider(
+                      value: _params.scale.clamp(0.45, 1.8),
+                      min: 0.45,
+                      max: 1.8,
+                      activeColor: _accentColor,
+                      inactiveColor: const Color(0xFF44403C),
+                      onChanged: (v) =>
+                          setState(() => _params = _params.copyWith(scale: v)),
                     ),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
-                        SizedBox(
-                          height: 48,
-                          child: OutlinedButton.icon(
-                            onPressed: () => setState(
-                              () => _params = kDefaultPlanCrosshairParams,
-                            ),
-                            icon: const Icon(Icons.center_focus_strong,
-                                color: Colors.white),
-                            label: const Text(
-                              'Centra',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
+                        if (widget.target.initialParams != null) ...[
+                          SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: widget.onRemove,
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(
+                                  color: AppColors.crosshairRed,
+                                ),
+                                foregroundColor: const Color(0xFFFCA5A5),
                               ),
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              label: const Text('Rimuovi'),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
+                          const SizedBox(width: 8),
+                        ],
                         Expanded(
                           child: SizedBox(
                             height: 48,
                             child: FilledButton.icon(
-                              onPressed: () => widget.onConfirm(_params),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                widget.onConfirm(_params);
+                              },
                               style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.resedaGreen,
+                                backgroundColor: _isBlue
+                                    ? AppColors.stationBlue
+                                    : AppColors.resedaGreen,
                                 foregroundColor: Colors.white,
                               ),
-                              icon: const Icon(Icons.check),
+                              icon: const Icon(Icons.check_rounded),
                               label: Text(
-                                'Conferma su Planimetria ${widget.target.planIndex}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                                _isBlue
+                                    ? 'Conferma Pin Blu'
+                                    : 'Conferma Pin su Plan ${widget.target.planIndex}',
+                                style: const TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ),
                           ),
@@ -289,63 +310,6 @@ class _PlanPointModalState extends State<PlanPointModal> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PlanSliderRow extends StatelessWidget {
-  const _PlanSliderRow({
-    required this.label,
-    required this.valueText,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String valueText;
-  final double value;
-  final double min;
-  final double max;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: Color(0xFFD6D3D1),
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Text(
-              valueText,
-              style: const TextStyle(
-                color: AppColors.distoOrangeDark,
-                fontSize: 11,
-                fontFamily: AppTheme.fontMono,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        Slider(
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          activeColor: AppColors.distoOrange,
-          thumbColor: AppColors.crosshairRed,
-          inactiveColor: const Color(0xFF44403C),
-          onChanged: onChanged,
-        ),
-      ],
     );
   }
 }

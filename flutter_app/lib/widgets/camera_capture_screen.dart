@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
@@ -103,6 +104,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   Future<void> _takePhoto() async {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized || _isTakingPhoto) return;
+    HapticFeedback.mediumImpact();
     setState(() => _isTakingPhoto = true);
     try {
       final file = await ctrl.takePicture();
@@ -120,173 +122,174 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   @override
   Widget build(BuildContext context) {
     final titleText = switch (widget.mode) {
-      CameraCaptureMode.screenOcr =>
-        '1. Inquadra schermo ${widget.distoModel.label}',
-      CameraCaptureMode.refDaCrosshair => '5. Collima Rif. punto DAL PUNTO',
-      CameraCaptureMode.refACrosshair => '6. Collima Rif. punto AL PUNTO',
+      CameraCaptureMode.screenOcr => '1. Schermo Nikon C-100 (HA / HD / VD)',
+      CameraCaptureMode.refDaCrosshair => 'Collima Rif. punto DAL PUNTO',
+      CameraCaptureMode.refACrosshair => '5. Collima Rif. punto AL PUNTO',
       CameraCaptureMode.plan1 => 'Carica Planimetria 1',
-      CameraCaptureMode.plan2 => 'Planimetria 2',
+      CameraCaptureMode.plan2 => 'Carica Planimetria 2',
     };
 
     final helperText = _isCrosshairMode
         ? 'Tocca o trascina per spostare il mirino live, poi scatta.'
         : _isPlanMode
             ? 'Inquadra tutta la planimetria o lo schizzo in piano, poi scatta.'
-            : 'Allinea le cifre del display nel riquadro arancione.';
+            : 'Inquadra le 3 righe HA, HD e VD del display Nikon C-100 nel riquadro.';
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      titleText,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  if (_isCrosshairMode)
-                    IconButton(
-                      onPressed: () => setState(
-                        () => _crosshairParams = const CrosshairParams(),
-                      ),
-                      icon: const Icon(Icons.center_focus_strong,
-                          color: Colors.white),
-                    ),
-                  IconButton(
-                    onPressed: widget.onClose,
-                    icon: const Icon(Icons.close, color: Colors.white),
-                  ),
-                ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) widget.onClose();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          leading: IconButton(
+            onPressed: widget.onClose,
+            icon: const Icon(Icons.close),
+          ),
+          title: Text(
+            titleText,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            if (_isCrosshairMode)
+              IconButton(
+                onPressed: () => setState(
+                  () => _crosshairParams = const CrosshairParams(),
+                ),
+                icon: const Icon(Icons.center_focus_strong),
+                tooltip: 'Centra mirino',
               ),
+            IconButton(
+              onPressed: widget.onPickFromGallery,
+              icon: const Icon(Icons.photo_library_outlined),
+              tooltip: 'Galleria',
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    color: const Color(0xFF1C1917),
-                    child: _cameraError != null
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Fotocamera non disponibile ($_cameraError)',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      color: const Color(0xFF1C1917),
+                      child: _cameraError != null
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Fotocamera non disponibile ($_cameraError)',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  FilledButton.icon(
-                                    onPressed: widget.onPickFromGallery,
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: AppColors.resedaGreen,
+                                    const SizedBox(height: 12),
+                                    FilledButton.icon(
+                                      onPressed: widget.onPickFromGallery,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.resedaGreen,
+                                      ),
+                                      icon: const Icon(Icons.photo_library),
+                                      label: const Text('Scegli foto da Galleria'),
                                     ),
-                                    icon: const Icon(Icons.photo_library),
-                                    label: const Text('Scegli foto da Galleria'),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          )
-                        : (_controller == null || !_controller!.value.isInitialized)
-                            ? const Center(child: CircularProgressIndicator())
-                            : LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final boxSize = Size(
-                                    constraints.maxWidth,
-                                    constraints.maxHeight,
-                                  );
-                                  return GestureDetector(
-                                    onTapDown: _isCrosshairMode
-                                        ? (d) => _updateCrosshair(
-                                            d.localPosition, boxSize)
-                                        : null,
-                                    onPanUpdate: _isCrosshairMode
-                                        ? (d) => _updateCrosshair(
-                                            d.localPosition, boxSize)
-                                        : null,
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        CameraPreview(_controller!),
-                                        if (_isCrosshairMode)
-                                          CustomPaint(
-                                            painter: CrosshairPainter(
-                                              _crosshairParams,
+                            )
+                          : (_controller == null || !_controller!.value.isInitialized)
+                              ? const Center(child: CircularProgressIndicator())
+                              : LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final boxSize = Size(
+                                      constraints.maxWidth,
+                                      constraints.maxHeight,
+                                    );
+                                    return GestureDetector(
+                                      onTapDown: _isCrosshairMode
+                                          ? (d) => _updateCrosshair(
+                                              d.localPosition, boxSize)
+                                          : null,
+                                      onPanUpdate: _isCrosshairMode
+                                          ? (d) => _updateCrosshair(
+                                              d.localPosition, boxSize)
+                                          : null,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          CameraPreview(_controller!),
+                                          if (_isCrosshairMode)
+                                            CustomPaint(
+                                              painter: CrosshairPainter(
+                                                _crosshairParams,
+                                              ),
+                                            )
+                                          else if (_isPlanMode)
+                                            CustomPaint(
+                                              painter: _PlanGuidePainter(),
+                                            )
+                                          else
+                                            CustomPaint(
+                                              painter: _LcdGuidePainter(),
                                             ),
-                                          )
-                                        else if (_isPlanMode)
-                                          CustomPaint(
-                                            painter: _PlanGuidePainter(),
-                                          )
-                                        else
-                                          CustomPaint(
-                                            painter: _LcdGuidePainter(),
-                                          ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                    ),
                   ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text(
-                    helperText,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFFD6D3D1)),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 72,
-                        height: 72,
-                        child: ElevatedButton(
-                          onPressed: (_controller != null &&
-                                  _controller!.value.isInitialized &&
-                                  !_isTakingPhoto)
-                              ? _takePhoto
-                              : null,
-                          style: ElevatedButton.styleFrom(
-                            shape: const CircleBorder(
-                              side: BorderSide(color: Colors.white, width: 3),
-                            ),
-                            backgroundColor: AppColors.distoOrange,
-                            padding: EdgeInsets.zero,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  children: [
+                    Text(
+                      helperText,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFFD6D3D1), fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: ElevatedButton(
+                        onPressed: (_controller != null &&
+                                _controller!.value.isInitialized &&
+                                !_isTakingPhoto)
+                            ? _takePhoto
+                            : null,
+                        style: ElevatedButton.styleFrom(
+                          shape: const CircleBorder(
+                            side: BorderSide(color: Colors.white, width: 3),
                           ),
-                          child: const Icon(Icons.camera_alt,
-                              color: Colors.white, size: 30),
+                          backgroundColor: AppColors.distoOrange,
+                          padding: EdgeInsets.zero,
                         ),
+                        child: _isTakingPhoto
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : const Icon(Icons.camera_alt,
+                                color: Colors.white, size: 30),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -296,7 +299,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 class _LcdGuidePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final boxW = size.width * 0.78;
+    final boxW = size.width * 0.82;
     final boxH = size.height * 0.48;
     final left = (size.width - boxW) / 2;
     final top = (size.height - boxH) / 2;

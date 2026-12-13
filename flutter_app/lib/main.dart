@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'data/survey_repository.dart';
@@ -8,13 +9,13 @@ import 'services/disto_ocr_processor.dart';
 import 'services/export_manager.dart';
 import 'services/firebase_sync_service.dart';
 import 'services/voice_dictation_service.dart';
+import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'viewmodel/survey_view_model.dart';
 import 'widgets/account_settings_view.dart';
 import 'widgets/camera_capture_screen.dart';
 import 'widgets/capture_pane.dart';
 import 'widgets/crosshair_editor_screen.dart';
-import 'widgets/photo_preview_dialog.dart';
 import 'widgets/plan_point_modal.dart';
 import 'widgets/projects_bottom_bar.dart';
 import 'widgets/projects_manager_modal.dart';
@@ -23,92 +24,69 @@ import 'widgets/table_and_export_pane.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const RilievoDistoBootstrap());
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+  final vm = SurveyViewModel(
+    repository: SurveyRepository(),
+    ocrProcessor: DistoOcrProcessor(),
+    exportManager: ExportManager(),
+    voiceService: VoiceDictationService(),
+    firebaseSync: FirebaseSyncService(),
+  );
+  await vm.init();
+
+  runApp(
+    ChangeNotifierProvider<SurveyViewModel>.value(
+      value: vm,
+      child: const RilievoNikonApp(),
+    ),
+  );
 }
 
-class RilievoDistoBootstrap extends StatefulWidget {
-  const RilievoDistoBootstrap({super.key});
-
-  @override
-  State<RilievoDistoBootstrap> createState() => _RilievoDistoBootstrapState();
-}
-
-class _RilievoDistoBootstrapState extends State<RilievoDistoBootstrap> {
-  late final SurveyViewModel _viewModel;
-
-  @override
-  void initState() {
-    super.initState();
-    _viewModel = SurveyViewModel(
-      repository: SurveyRepository(),
-      ocrProcessor: DistoOcrProcessor(),
-      exportManager: ExportManager(),
-      voiceService: VoiceDictationService(),
-      firebaseSync: FirebaseSyncService(),
-    )..init();
-  }
-
-  @override
-  void dispose() {
-    _viewModel.dispose();
-    super.dispose();
-  }
+class RilievoNikonApp extends StatelessWidget {
+  const RilievoNikonApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<SurveyViewModel>.value(
-      value: _viewModel,
-      child: const RilievoDistoApp(),
-    );
-  }
-}
-
-class RilievoDistoApp extends StatelessWidget {
-  const RilievoDistoApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.select<SurveyViewModel, bool>(
-      (vm) => vm.settings.isDarkTheme,
+    final themeMode = context.select<SurveyViewModel, ThemeMode>(
+      (vm) => vm.themeMode,
     );
 
     return MaterialApp(
-      title: 'Rilievo Disto',
+      title: 'Rilievo Nikon C-100',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-      home: const RilievoDistoHome(),
+      themeMode: themeMode,
+      home: const SurveyHomeScreen(),
     );
   }
 }
 
-class RilievoDistoHome extends StatefulWidget {
-  const RilievoDistoHome({super.key});
+class SurveyHomeScreen extends StatefulWidget {
+  const SurveyHomeScreen({super.key});
 
   @override
-  State<RilievoDistoHome> createState() => _RilievoDistoHomeState();
+  State<SurveyHomeScreen> createState() => _SurveyHomeScreenState();
 }
 
-class _RilievoDistoHomeState extends State<RilievoDistoHome> {
+class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
   final ImagePicker _picker = ImagePicker();
-  StreamSubscription<String>? _messageSub;
-  int _selectedTab = 0;
-  CameraCaptureMode? _cameraMode;
+  StreamSubscription<String>? _msgSub;
+  CameraCaptureMode? _activeCameraMode;
+  int _mobileTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
     final vm = context.read<SurveyViewModel>();
-    _messageSub = vm.messages.listen((msg) {
+    _msgSub = vm.messages.listen((msg) {
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      messenger
-        ?..hideCurrentSnackBar()
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             content: Text(msg),
-            behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 3),
           ),
         );
@@ -117,387 +95,514 @@ class _RilievoDistoHomeState extends State<RilievoDistoHome> {
 
   @override
   void dispose() {
-    _messageSub?.cancel();
+    _msgSub?.cancel();
     super.dispose();
   }
 
-  Future<void> _pickFromGallery(CameraCaptureMode mode) async {
-    final vm = context.read<SurveyViewModel>();
-    try {
-      final picked = await _picker.pickImage(source: ImageSource.gallery);
-      if (picked == null) return;
-      switch (mode) {
-        case CameraCaptureMode.screenOcr:
-          await vm.onScreenPhotoPicked(picked.path);
-        case CameraCaptureMode.refDaCrosshair:
-          await vm.onReferencePhotoPicked(isDa: true, sourcePath: picked.path);
-        case CameraCaptureMode.refACrosshair:
-          await vm.onReferencePhotoPicked(isDa: false, sourcePath: picked.path);
-        case CameraCaptureMode.plan1:
-          await vm.onPlanPhotoPicked(1, picked.path);
-        case CameraCaptureMode.plan2:
-          await vm.onPlanPhotoPicked(2, picked.path);
-      }
-    } catch (_) {
-      vm.notifyMessage('Impossibile aprire la galleria foto.');
-    }
-  }
-
-  void _triggerPlanCapture(int planNumber) {
-    final vm = context.read<SurveyViewModel>();
-    final mode =
-        planNumber == 1 ? CameraCaptureMode.plan1 : CameraCaptureMode.plan2;
+  Future<void> _pickPhoto(CameraCaptureMode mode, SurveyViewModel vm) async {
     if (vm.photoSource == PhotoSource.gallery) {
-      _pickFromGallery(mode);
+      await _pickFromGallery(mode, vm);
     } else {
-      setState(() => _cameraMode = mode);
+      setState(() => _activeCameraMode = mode);
     }
   }
 
-  void _openPreview(String path, String title) {
-    showDialog<void>(
-      context: context,
-      useSafeArea: false,
-      builder: (_) => PhotoPreviewDialog(imagePath: path, title: title),
+  Future<void> _pickFromGallery(
+    CameraCaptureMode mode,
+    SurveyViewModel vm,
+  ) async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 92,
+      maxWidth: 2048,
     );
+    if (picked == null) return;
+    switch (mode) {
+      case CameraCaptureMode.screenOcr:
+        await vm.onScreenPhotoPicked(picked.path);
+      case CameraCaptureMode.refDaCrosshair:
+        await vm.onReferencePhotoPicked(isDa: true, sourcePath: picked.path);
+      case CameraCaptureMode.refACrosshair:
+        await vm.onReferencePhotoPicked(isDa: false, sourcePath: picked.path);
+      case CameraCaptureMode.plan1:
+        await vm.onPlanPhotoPicked(1, picked.path);
+      case CameraCaptureMode.plan2:
+        await vm.onPlanPhotoPicked(2, picked.path);
+    }
   }
 
-  void _openProjectsManagerModal(BuildContext context) {
-    showDialog<void>(
+  void _openProjectsModal(BuildContext context, SurveyViewModel vm) {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (_) => Consumer<SurveyViewModel>(
-        builder: (_, vm, __) => ProjectsManagerModal(
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: ProjectsManagerModal(
           projects: vm.projects,
           activeProjectId: vm.activeProject.id,
           pointCountsByProject: vm.pointCountsByProject,
           onSelectProject: (id, unlock) =>
               vm.selectProject(id, unlockIfClosed: unlock),
-          onCreateNewProject: vm.createNewProject,
           onDeleteProject: vm.deleteProject,
+          onCreateNewProject: vm.createNewProject,
         ),
       ),
     );
   }
 
-  void _openSettingsModal(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => Dialog(
-        insetPadding: const EdgeInsets.all(20),
-        backgroundColor: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: SingleChildScrollView(
-            child: Consumer<SurveyViewModel>(
-              builder: (_, vm, __) => AccountSettingsView(
-                userId: vm.userId,
-                userEmail: vm.userEmail,
-                userDisplayName: vm.userDisplayName,
-                userPhotoUrl: vm.userPhotoUrl,
-                cloudProjectId: vm.cloudProjectId,
-                isAuthBusy: vm.isAuthBusy,
-                isDarkTheme: vm.settings.isDarkTheme,
-                distoModel: vm.settings.distoModel,
-                photoSource: vm.photoSource,
-                pointsCount: vm.points.length,
-                isModal: true,
-                onSignIn: vm.signInWithGoogle,
-                onSignOut: vm.signOut,
-                onToggleTheme: vm.toggleDarkTheme,
-                onDistoModelChanged: vm.setDistoModel,
-                onPhotoSourceChanged: vm.setPhotoSource,
-                onClose: () => Navigator.of(dialogCtx).pop(),
-              ),
+  PreferredSizeWidget _buildNativeAppBar(
+    BuildContext context,
+    SurveyViewModel vm,
+  ) {
+    final signedIn = vm.userId != null;
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final isCurrentlyDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AppBar(
+      toolbarHeight: 62,
+      titleSpacing: 12,
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.96),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/images/nikon_logo.png',
+                  height: 22,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(width: 5),
+                Image.asset(
+                  'assets/images/c100_logo.png',
+                  height: 18,
+                  fit: BoxFit.contain,
+                ),
+              ],
             ),
           ),
-        ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'STAZIONE TOTALE',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 0.4,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  'filmec engineering',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: 0.88),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
+      actions: [
+        IconButton(
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            vm.toggleDarkThemeFromContext(platformBrightness);
+          },
+          icon: Icon(
+            isCurrentlyDark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
+            color: Colors.white,
+          ),
+          tooltip: 'Cambia tema Chiaro/Scuro',
+        ),
+        IconButton(
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            _openProjectsModal(context, vm);
+          },
+          icon: Badge(
+            isLabelVisible: vm.projects.length > 1,
+            label: Text('${vm.projects.length}'),
+            child: const Icon(Icons.folder_open_outlined, color: Colors.white),
+          ),
+          tooltip: 'Archivio Cantieri',
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: signedIn
+              ? PopupMenuButton<String>(
+                  tooltip: vm.userEmail ?? 'Account Google',
+                  onSelected: (val) {
+                    if (val == 'signout') vm.signOut();
+                    if (val == 'settings') {
+                      setState(() => _mobileTabIndex = 2);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vm.userDisplayName ?? 'Utente Google',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          if (vm.userEmail != null)
+                            Text(
+                              vm.userEmail!,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'settings',
+                      child: Text('Impostazioni e Tema'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'signout',
+                      child: Text(
+                        'Disconnetti',
+                        style: TextStyle(color: AppColors.crosshairRed),
+                      ),
+                    ),
+                  ],
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: AppColors.excelGreen,
+                    backgroundImage: (vm.userPhotoUrl != null &&
+                            vm.userPhotoUrl!.isNotEmpty)
+                        ? NetworkImage(vm.userPhotoUrl!)
+                        : null,
+                    child: (vm.userPhotoUrl == null || vm.userPhotoUrl!.isEmpty)
+                        ? Text(
+                            (vm.userDisplayName ?? vm.userEmail ?? 'U')
+                                .trim()
+                                .substring(0, 1)
+                                .toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          )
+                        : null,
+                  ),
+                )
+              : FilledButton(
+                  onPressed: vm.isAuthBusy ? null : vm.signInWithGoogle,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 34),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: vm.isAuthBusy
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Accedi',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<SurveyViewModel>();
-    final activeCameraMode = _cameraMode;
-    final crosshairTarget = vm.crosshairTarget;
-    final planTarget = vm.planTarget;
-    final currentProject = vm.activeProject;
+    final cur = vm.activeProject;
+    final pts = vm.points;
+    final geom = vm.geometry;
+    final isClosed = cur.status == ProjectStatus.closed;
 
-    if (crosshairTarget != null) {
+    if (vm.crosshairTarget != null) {
       return CrosshairEditorScreen(
-        target: crosshairTarget,
-        onConfirm: (params) => vm.confirmCrosshairEdit(crosshairTarget, params),
+        target: vm.crosshairTarget!,
+        onConfirm: (params) =>
+            vm.confirmCrosshairEdit(vm.crosshairTarget!, params),
         onCancel: vm.dismissCrosshairEditor,
       );
     }
 
-    if (planTarget != null) {
+    if (vm.planTarget != null) {
       return PlanPointModal(
-        target: planTarget,
-        onConfirm: (params) => vm.confirmPlanEdit(planTarget, params),
-        onRemoveMarker: () => vm.removePlanMarkerForTarget(planTarget),
+        target: vm.planTarget!,
+        onConfirm: (params) => vm.confirmPlanEdit(vm.planTarget!, params),
+        onSwitchPlan: vm.switchPlanEditorIndex,
+        onRemove: () => vm.removePlanMarkerForTarget(vm.planTarget!),
         onCancel: vm.dismissPlanEditor,
       );
     }
 
-    if (activeCameraMode != null) {
+    if (_activeCameraMode != null) {
+      final mode = _activeCameraMode!;
       return CameraCaptureScreen(
-        mode: activeCameraMode,
+        mode: mode,
         distoModel: vm.settings.distoModel,
-        onCaptured: (path, liveParams) {
-          setState(() => _cameraMode = null);
-          switch (activeCameraMode) {
+        onCaptured: (path, liveParams) async {
+          setState(() => _activeCameraMode = null);
+          switch (mode) {
             case CameraCaptureMode.screenOcr:
-              vm.onScreenPhotoPicked(path);
+              await vm.onScreenPhotoPicked(path);
             case CameraCaptureMode.refDaCrosshair:
-              vm.onReferencePhotoPicked(
+              await vm.onReferencePhotoPicked(
                 isDa: true,
                 sourcePath: path,
                 initialParams: liveParams,
               );
             case CameraCaptureMode.refACrosshair:
-              vm.onReferencePhotoPicked(
+              await vm.onReferencePhotoPicked(
                 isDa: false,
                 sourcePath: path,
                 initialParams: liveParams,
               );
             case CameraCaptureMode.plan1:
-              vm.onPlanPhotoPicked(1, path);
+              await vm.onPlanPhotoPicked(1, path);
             case CameraCaptureMode.plan2:
-              vm.onPlanPhotoPicked(2, path);
+              await vm.onPlanPhotoPicked(2, path);
           }
         },
         onPickFromGallery: () {
-          setState(() => _cameraMode = null);
-          _pickFromGallery(activeCameraMode);
+          setState(() => _activeCameraMode = null);
+          _pickFromGallery(mode, vm);
         },
-        onClose: () => setState(() => _cameraMode = null),
+        onClose: () => setState(() => _activeCameraMode = null),
       );
     }
 
-    final header = SurveyHeader(
-      projectTitle: currentProject.projectTitle,
-      projectStatus: currentProject.status,
-      savedProjectsCount: vm.projects.length,
-      surveyDateTime: currentProject.surveyDateTime,
-      startCoordinates: currentProject.startCoordinates,
-      isLocating: vm.isLocating,
-      distoModel: vm.settings.distoModel,
+    final headerWidget = SurveyHeader(
+      projectTitle: cur.projectTitle,
+      surveyDateTime: cur.surveyDateTime,
+      startCoordinates: cur.startCoordinates,
+      stations: vm.stations,
       photoSource: vm.photoSource,
-      plan1ImgPath: currentProject.plan1ImgPath,
-      plan2ImgPath: currentProject.plan2ImgPath,
-      isDarkTheme: vm.settings.isDarkTheme,
-      userEmail: vm.userEmail,
-      userDisplayName: vm.userDisplayName,
-      userPhotoUrl: vm.userPhotoUrl,
-      isAuthBusy: vm.isAuthBusy,
+      plan1ImgPath: cur.plan1ImgPath,
+      plan2ImgPath: cur.plan2ImgPath,
+      projectStatus: cur.status,
+      isLocating: vm.isLocating,
       onProjectTitleChanged: vm.setProjectTitle,
       onSurveyDateTimeChanged: vm.setSurveyDateTime,
       onRefreshSurveyDateTime: vm.refreshSurveyDateTime,
       onStartCoordinatesChanged: vm.setStartCoordinates,
-      onCaptureCoordinates: () => vm.captureStartCoordinates(quiet: false),
-      onDistoModelChanged: vm.setDistoModel,
-      onPhotoSourceChanged: vm.setPhotoSource,
-      onCapturePlan: _triggerPlanCapture,
-      onRemovePlan: vm.removePlanPhoto,
-      onPreviewPhoto: _openPreview,
+      onCaptureGps: () => vm.captureStartCoordinates(quiet: false),
+      onPhotoSourceSelected: vm.setPhotoSource,
+      onStationChanged: vm.updateStation,
+      onAddStation: vm.addStation,
+      onRemoveStation: vm.removeStation,
+      onOpenStationPlanPin: (idx) => vm.openStationPlanMarker(idx),
+      onLoadPlan1: () => _pickPhoto(CameraCaptureMode.plan1, vm),
+      onRemovePlan1: () => vm.removePlanPhoto(1),
+      onLoadPlan2: () => _pickPhoto(CameraCaptureMode.plan2, vm),
+      onRemovePlan2: () => vm.removePlanPhoto(2),
       onUnlockProject: vm.unlockCurrentProject,
-      onOpenProjectsManager: () => _openProjectsManagerModal(context),
-      onToggleTheme: vm.toggleDarkTheme,
-      onSignIn: vm.signInWithGoogle,
-      onSignOut: vm.signOut,
-      onOpenSettings: () {
-        final width = MediaQuery.sizeOf(context).width;
-        if (width >= 900) {
-          _openSettingsModal(context);
-        } else {
-          setState(() => _selectedTab = 2);
-        }
-      },
     );
 
-    final hasLastToPoint =
-        vm.points.isNotEmpty && vm.points.last.toPoint.trim().isNotEmpty;
-
-    final capturePane = CapturePane(
+    final captureWidget = CapturePane(
       draft: vm.draft,
-      projectStatus: currentProject.status,
+      distoModel: vm.settings.distoModel,
       photoSource: vm.photoSource,
-      plan1ImgPath: currentProject.plan1ImgPath,
-      plan2ImgPath: currentProject.plan2ImgPath,
-      hasLastToPoint: hasLastToPoint,
       isOcrRunning: vm.isOcrRunning,
+      isClosed: isClosed,
       listeningField: vm.listeningField,
-      onOpenCameraForScreen: () =>
-          setState(() => _cameraMode = CameraCaptureMode.screenOcr),
-      onPickScreenFromGallery: () =>
-          _pickFromGallery(CameraCaptureMode.screenOcr),
+      hasPlan1: cur.plan1ImgPath != null,
+      hasPlan2: cur.plan2ImgPath != null,
+      onPickScreenPhoto: () => _pickPhoto(CameraCaptureMode.screenOcr, vm),
       onRerunOcr: vm.rerunOcr,
       onRemoveScreenPhoto: vm.removeDraftScreenPhoto,
-      onMeasureChanged: vm.updateDraftMeasure,
-      onFromPointChanged: vm.updateDraftFromPoint,
-      onToPointChanged: vm.updateDraftToPoint,
+      onHaChanged: vm.updateDraftHa,
+      onHdChanged: vm.updateDraftHd,
+      onVdChanged: vm.updateDraftVd,
+      onFromChanged: vm.updateDraftFromPoint,
+      onToChanged: vm.updateDraftToPoint,
+      onPrismHeightChanged: vm.updateDraftPrismHeight,
       onNotesChanged: vm.updateDraftNotes,
-      onPlanIndexChanged: vm.setDraftPlanIndex,
-      onOpenPlanMarkerEditor: () {
-        final opened = vm.openPlanMarkerEditorForDraft();
-        if (!opened) {
-          _triggerPlanCapture(vm.draft.planIndex);
+      onCopyLastToPoint: vm.copyLastToPoint,
+      onToggleVoice: vm.toggleVoice,
+      onDraftPlanIndexChanged: vm.setDraftPlanIndex,
+      onOpenDraftPlanMarker: () {
+        final ok = vm.openPlanMarkerEditorForDraft();
+        if (!ok) {
+          vm.notifyMessage(
+            'Carica prima la foto di Planimetria ${vm.draft.planIndex}.',
+          );
         }
       },
       onClearDraftPlanMarker: vm.clearDraftPlanMarker,
-      onCopyLastToPoint: vm.copyLastToPoint,
-      onToggleVoice: vm.toggleVoice,
-      onOpenCameraForRef: (isDa) => setState(
-        () => _cameraMode = isDa
-            ? CameraCaptureMode.refDaCrosshair
-            : CameraCaptureMode.refACrosshair,
-      ),
-      onPickRefFromGallery: (isDa) => _pickFromGallery(
-        isDa
-            ? CameraCaptureMode.refDaCrosshair
-            : CameraCaptureMode.refACrosshair,
-      ),
-      onEditRefCrosshair: vm.openCrosshairEditorForDraft,
-      onRemoveRefPhoto: vm.removeDraftReferencePhoto,
-      onPreviewPhoto: _openPreview,
+      onPickRefAPhoto: () => _pickPhoto(CameraCaptureMode.refACrosshair, vm),
+      onEditRefACrosshair: () => vm.openCrosshairEditorForDraft(false),
+      onRemoveRefAPhoto: () => vm.removeDraftReferencePhoto(false),
       onAddPoint: vm.addPoint,
     );
 
-    final tablePane = TableAndExportPane(
-      points: vm.points,
-      projectStatus: currentProject.status,
-      plan1ImgPath: currentProject.plan1ImgPath,
-      plan2ImgPath: currentProject.plan2ImgPath,
+    final tableWidget = TableAndExportPane(
+      points: pts,
+      stations: vm.stations,
+      geometry: geom,
       isExporting: vm.isExporting,
+      isClosed: isClosed,
+      plan1ImgPath: cur.plan1ImgPath,
+      plan2ImgPath: cur.plan2ImgPath,
       onExport: vm.export,
-      onUpdatePoint: vm.updatePoint,
-      onEditPointPlanMarker: vm.openPlanMarkerEditorForPoint,
-      onDeletePoint: vm.deletePoint,
       onClearAll: vm.clearAll,
-      onPreviewPhoto: _openPreview,
+      onUpdatePoint: vm.updatePoint,
+      onDeletePoint: vm.deletePoint,
+      onOpenPlanMarkerForPoint: vm.openPlanMarkerEditorForPoint,
     );
 
-    final bottomBar = ProjectsBottomBar(
-      projectTitle: currentProject.projectTitle,
-      projectStatus: currentProject.status,
+    final projectsBar = ProjectsBottomBar(
+      projectTitle: cur.projectTitle,
+      projectStatus: cur.status,
       savedProjectsCount: vm.projects.length,
       onFinishProject: vm.finishCurrentProject,
       onNewProject: vm.createNewProject,
-      onEditOrOpenProjects: () => _openProjectsManagerModal(context),
-      onDeleteCurrentProject: () => vm.deleteProject(currentProject.id),
+      onEditOrOpenProjects: () => _openProjectsModal(context, vm),
+      onDeleteCurrentProject: () => vm.deleteProject(cur.id),
     );
 
-    final settingsView = AccountSettingsView(
+    final settingsWidget = AccountSettingsView(
       userId: vm.userId,
       userEmail: vm.userEmail,
       userDisplayName: vm.userDisplayName,
       userPhotoUrl: vm.userPhotoUrl,
-      cloudProjectId: vm.cloudProjectId,
       isAuthBusy: vm.isAuthBusy,
-      isDarkTheme: vm.settings.isDarkTheme,
-      distoModel: vm.settings.distoModel,
-      photoSource: vm.photoSource,
-      pointsCount: vm.points.length,
-      onSignIn: vm.signInWithGoogle,
+      cloudProjectId: vm.cloudProjectId,
+      themePreference: vm.settings.themePreference,
+      savedProjectsCount: vm.projects.length,
+      onSignInGoogle: vm.signInWithGoogle,
       onSignOut: vm.signOut,
-      onToggleTheme: vm.toggleDarkTheme,
-      onDistoModelChanged: vm.setDistoModel,
-      onPhotoSourceChanged: vm.setPhotoSource,
+      onThemePreferenceChanged: vm.setThemePreference,
+      onOpenProjectsManager: () => _openProjectsModal(context, vm),
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isExpanded = constraints.maxWidth >= 900;
+    final isWide = MediaQuery.sizeOf(context).width >= 900;
 
-        if (isExpanded) {
-          return Scaffold(
-            body: SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    header,
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      appBar: _buildNativeAppBar(context, vm),
+      body: isWide
+          ? Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 470,
+                    child: ListView(
                       children: [
-                        Expanded(flex: 48, child: capturePane),
-                        const SizedBox(width: 14),
-                        Expanded(flex: 52, child: tablePane),
+                        headerWidget,
+                        const SizedBox(height: 12),
+                        captureWidget,
                       ],
                     ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        tableWidget,
+                        const SizedBox(height: 12),
+                        projectsBar,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : IndexedStack(
+              index: _mobileTabIndex,
+              children: [
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                  children: [
+                    headerWidget,
                     const SizedBox(height: 12),
-                    bottomBar,
+                    captureWidget,
+                    const SizedBox(height: 12),
+                    projectsBar,
                   ],
                 ),
-              ),
-            ),
-          );
-        }
-
-        return Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: SingleChildScrollView(
+                ListView(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      const SizedBox(height: 12),
-                      if (_selectedTab == 0)
-                        capturePane
-                      else if (_selectedTab == 1)
-                        tablePane
-                      else
-                        settingsView,
-                      if (_selectedTab != 2) ...[
-                        const SizedBox(height: 12),
-                        bottomBar,
-                      ],
-                    ],
-                  ),
+                  children: [
+                    tableWidget,
+                    const SizedBox(height: 12),
+                    projectsBar,
+                  ],
                 ),
-              ),
+                settingsWidget,
+              ],
             ),
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _selectedTab,
-            onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.add_a_photo_outlined),
-                selectedIcon: Icon(Icons.add_a_photo),
-                label: 'Acquisizione',
-              ),
-              NavigationDestination(
-                icon: vm.points.isNotEmpty
-                    ? Badge.count(
-                        count: vm.points.length,
-                        child: const Icon(Icons.table_chart_outlined),
-                      )
-                    : const Icon(Icons.table_chart_outlined),
-                selectedIcon: vm.points.isNotEmpty
-                    ? Badge.count(
-                        count: vm.points.length,
-                        child: const Icon(Icons.table_chart),
-                      )
-                    : const Icon(Icons.table_chart),
-                label: 'Tabella',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings),
-                label: 'Impostazioni',
-              ),
-            ],
-          ),
-        );
-      },
+      bottomNavigationBar: isWide
+          ? null
+          : NavigationBar(
+              selectedIndex: _mobileTabIndex,
+              onDestinationSelected: (idx) {
+                HapticFeedback.selectionClick();
+                setState(() => _mobileTabIndex = idx);
+              },
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.camera_alt_outlined),
+                  selectedIcon: Icon(Icons.camera_alt),
+                  label: 'Acquisizione',
+                ),
+                NavigationDestination(
+                  icon: Badge.count(
+                    count: pts.length,
+                    isLabelVisible: pts.isNotEmpty,
+                    child: const Icon(Icons.table_chart_outlined),
+                  ),
+                  selectedIcon: Badge.count(
+                    count: pts.length,
+                    isLabelVisible: pts.isNotEmpty,
+                    child: const Icon(Icons.table_chart),
+                  ),
+                  label: 'Tabella',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings),
+                  label: 'Impostazioni',
+                ),
+              ],
+            ),
     );
   }
 }

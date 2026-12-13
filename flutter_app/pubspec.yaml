@@ -35,10 +35,12 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/nikon_logo.png
+    - assets/images/c100_logo.png
+    - assets/images/app_icon.jpg
     - assets/images/img_hero_survey.jpg
     - assets/images/img_empty_survey.jpg
     - assets/images/img_app_icon_fg.png
-    - assets/images/leica_red_badge_icon.jpg
     - assets/images/reticle_crosshair.png
     - assets/firebase-applet-config.json
   fonts:

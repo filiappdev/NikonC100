@@ -1,440 +1,51 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
 import '../services/crosshair_renderer.dart';
+import '../services/survey_geometry.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'photo_preview_dialog.dart';
 
 class TableAndExportPane extends StatelessWidget {
   const TableAndExportPane({
     super.key,
     required this.points,
-    required this.projectStatus,
-    this.plan1ImgPath,
-    this.plan2ImgPath,
+    required this.stations,
+    required this.geometry,
     required this.isExporting,
+    required this.isClosed,
+    required this.plan1ImgPath,
+    required this.plan2ImgPath,
     required this.onExport,
-    required this.onUpdatePoint,
-    required this.onEditPointPlanMarker,
-    required this.onDeletePoint,
     required this.onClearAll,
-    required this.onPreviewPhoto,
+    required this.onUpdatePoint,
+    required this.onDeletePoint,
+    required this.onOpenPlanMarkerForPoint,
   });
 
   final List<SurveyPoint> points;
-  final ProjectStatus projectStatus;
+  final List<SurveyStation> stations;
+  final SurveyGeometryResult geometry;
+  final bool isExporting;
+  final bool isClosed;
   final String? plan1ImgPath;
   final String? plan2ImgPath;
-  final bool isExporting;
   final ValueChanged<ExportFormat> onExport;
-  final ValueChanged<SurveyPoint> onUpdatePoint;
-  final ValueChanged<SurveyPoint> onEditPointPlanMarker;
-  final ValueChanged<SurveyPoint> onDeletePoint;
   final VoidCallback onClearAll;
-  final void Function(String path, String title) onPreviewPhoto;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isClosed = projectStatus == ProjectStatus.closed;
-    final canExport =
-        points.isNotEmpty || plan1ImgPath != null || plan2ImgPath != null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'ESPORTA DATI & PLANIMETRIE',
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    Text(
-                      '${points.length} ${points.length == 1 ? 'punto' : 'punti'}',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: scheme.primary,
-                        fontFamily: AppTheme.fontMono,
-                      ),
-                    ),
-                  ],
-                ),
-                if (isExporting) ...[
-                  const SizedBox(height: 10),
-                  const LinearProgressIndicator(),
-                ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: FilledButton.icon(
-                          onPressed: canExport && !isExporting
-                              ? () => onExport(ExportFormat.xlsx)
-                              : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.excelGreen,
-                            foregroundColor: Colors.white,
-                          ),
-                          icon: const Icon(Icons.table_chart, size: 16),
-                          label: const Text('Excel (.xlsx)',
-                              style: TextStyle(fontSize: 12)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: FilledButton.icon(
-                          onPressed: canExport && !isExporting
-                              ? () => onExport(ExportFormat.csv)
-                              : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF44403C),
-                            foregroundColor: Colors.white,
-                          ),
-                          icon: const Icon(Icons.description, size: 16),
-                          label: const Text('Esporta CSV',
-                              style: TextStyle(fontSize: 12)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: FilledButton.icon(
-                          onPressed: canExport && !isExporting
-                              ? () => onExport(ExportFormat.zip)
-                              : null,
-                          icon: const Icon(Icons.folder_zip, size: 16),
-                          label: const Text('ZIP + Foto/Plan',
-                              style: TextStyle(fontSize: 12)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: OutlinedButton.icon(
-                          onPressed:
-                              points.isNotEmpty && !isExporting && !isClosed
-                                  ? () => _confirmClearAll(context)
-                                  : null,
-                          icon: const Icon(Icons.delete_outline,
-                              color: AppColors.crosshairRed, size: 16),
-                          label: const Text(
-                            'Svuota',
-                            style: TextStyle(
-                              color: AppColors.crosshairRed,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (plan1ImgPath != null || plan2ImgPath != null) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      if (plan1ImgPath != null)
-                        Expanded(
-                          child: _CompositePlanPreviewCard(
-                            planNumber: 1,
-                            planImgPath: plan1ImgPath!,
-                            points: points,
-                          ),
-                        ),
-                      if (plan1ImgPath != null && plan2ImgPath != null)
-                        const SizedBox(width: 8),
-                      if (plan2ImgPath != null)
-                        Expanded(
-                          child: _CompositePlanPreviewCard(
-                            planNumber: 2,
-                            planImgPath: plan2ImgPath!,
-                            points: points,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'TABELLA RILIEVO',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: 10),
-                if (points.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 18, horizontal: 12),
-                    child: Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: SizedBox(
-                            height: 150,
-                            width: 260,
-                            child: Image.asset(
-                              'assets/images/img_empty_survey.jpg',
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                color: scheme.surfaceContainerLow,
-                                child: const Icon(Icons.table_chart, size: 40),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text('Nessun punto registrato',
-                            style: theme.textTheme.titleMedium),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Acquisisci la misura dal display DISTO, detta i riferimenti e aggiungi il primo punto.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: scheme.outline.withValues(alpha: 0.45),
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            color: scheme.surfaceContainerHighest,
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 10, horizontal: 8),
-                            child: const Row(
-                              children: [
-                                _HeaderCell('#', 42),
-                                _HeaderCell('1. Schermo', 132),
-                                _HeaderCell('2. Da punto', 140),
-                                _HeaderCell('3. A punto', 140),
-                                _HeaderCell('4. Note', 150),
-                                _HeaderCell('Plan.', 96),
-                                _HeaderCell('5. Rif. DA', 84),
-                                _HeaderCell('6. Rif. A', 84),
-                                _HeaderCell('Azioni', 96),
-                              ],
-                            ),
-                          ),
-                          const Divider(height: 1),
-                          for (var idx = 0; idx < points.length; idx++) ...[
-                            _buildRow(context, idx, points[idx], isClosed),
-                            if (idx < points.length - 1)
-                              Divider(
-                                height: 1,
-                                color: scheme.outline.withValues(alpha: 0.25),
-                              ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRow(
-    BuildContext context,
-    int idx,
-    SurveyPoint pt,
-    bool isClosed,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    final hasPlanPin = pt.planParams != null;
-    final hasPlanImg = pt.planIndex == 1
-        ? plan1ImgPath != null
-        : plan2ImgPath != null;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 42,
-            child: Text(
-              '${idx + 1}',
-              style: const TextStyle(
-                fontFamily: AppTheme.fontMono,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 132,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    pt.measure.trim().isEmpty ? '-' : '${pt.measure} m',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontMono,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.primary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (pt.screenImgPath != null) ...[
-                  const SizedBox(width: 6),
-                  _ThumbCell(
-                    path: pt.screenImgPath!,
-                    onTap: () =>
-                        onPreviewPhoto(pt.screenImgPath!, 'Schermo #${idx + 1}'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          _BodyCell(pt.fromPoint.trim().isEmpty ? '-' : pt.fromPoint, 140),
-          _BodyCell(pt.toPoint.trim().isEmpty ? '-' : pt.toPoint, 140),
-          _BodyCell(pt.notes.trim().isEmpty ? '-' : pt.notes, 150),
-          SizedBox(
-            width: 96,
-            child: InkWell(
-              onTap: (!isClosed && hasPlanImg)
-                  ? () => onEditPointPlanMarker(pt)
-                  : null,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: BoxDecoration(
-                  color: hasPlanPin
-                      ? AppColors.crosshairRed.withValues(alpha: 0.1)
-                      : scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: hasPlanPin
-                        ? AppColors.crosshairRed.withValues(alpha: 0.45)
-                        : scheme.outline.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'PLAN ${pt.planIndex}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: hasPlanPin
-                            ? AppColors.crosshairRed
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (hasPlanPin) ...[
-                      const SizedBox(width: 3),
-                      const Icon(
-                        Icons.check,
-                        size: 12,
-                        color: AppColors.crosshairRed,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 84,
-            child: pt.refDaImgPath != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: _ThumbCell(
-                      path: pt.refDaImgPath!,
-                      onTap: () =>
-                          onPreviewPhoto(pt.refDaImgPath!, 'Rif. DA #${idx + 1}'),
-                    ),
-                  )
-                : Text('-', style: TextStyle(color: scheme.onSurfaceVariant)),
-          ),
-          SizedBox(
-            width: 84,
-            child: pt.refAImgPath != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: _ThumbCell(
-                      path: pt.refAImgPath!,
-                      onTap: () =>
-                          onPreviewPhoto(pt.refAImgPath!, 'Rif. A #${idx + 1}'),
-                    ),
-                  )
-                : Text('-', style: TextStyle(color: scheme.onSurfaceVariant)),
-          ),
-          SizedBox(
-            width: 96,
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: isClosed ? null : () => _showEditDialog(context, pt),
-                  icon: const Icon(Icons.edit),
-                ),
-                IconButton(
-                  onPressed: isClosed ? null : () => onDeletePoint(pt),
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: AppColors.crosshairRed,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  final ValueChanged<SurveyPoint> onUpdatePoint;
+  final ValueChanged<SurveyPoint> onDeletePoint;
+  final ValueChanged<SurveyPoint> onOpenPlanMarkerForPoint;
 
   Future<void> _confirmClearAll(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Svuotare tutta la tabella?'),
         content: const Text(
-          'Tutti i punti registrati in questo progetto e le relative foto verranno rimossi.',
+          'Tutti i punti di questo rilievo verranno eliminati.',
         ),
         actions: [
           TextButton(
@@ -447,268 +58,758 @@ class TableAndExportPane extends StatelessWidget {
               backgroundColor: AppColors.crosshairRed,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Sì, svuota'),
+            child: const Text('Svuota'),
           ),
         ],
       ),
     );
-    if (confirmed == true) {
-      onClearAll();
-    }
+    if (ok == true) onClearAll();
   }
 
-  Future<void> _showEditDialog(BuildContext context, SurveyPoint pt) async {
-    final measureCtrl = TextEditingController(text: pt.measure);
-    final fromCtrl = TextEditingController(text: pt.fromPoint);
-    final toCtrl = TextEditingController(text: pt.toPoint);
-    final notesCtrl = TextEditingController(text: pt.notes);
-    var selectedPlan = pt.planIndex;
-
-    final updated = await showDialog<SurveyPoint>(
+  Future<void> _confirmDeletePoint(
+    BuildContext context,
+    SurveyPoint pt,
+    String code,
+  ) async {
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final hasPlanImg =
-              selectedPlan == 1 ? plan1ImgPath != null : plan2ImgPath != null;
-          return AlertDialog(
-            title: const Text('Modifica punto'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: measureCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Misura (m)'),
-                  ),
-                  TextField(
-                    controller: fromCtrl,
-                    decoration:
-                        const InputDecoration(labelText: 'Misura da punto'),
-                  ),
-                  TextField(
-                    controller: toCtrl,
-                    decoration: const InputDecoration(labelText: 'A punto'),
-                  ),
-                  TextField(
-                    controller: notesCtrl,
-                    decoration: const InputDecoration(labelText: 'Note'),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      ChoiceChip(
-                        label: const Text('PLAN 1'),
-                        selected: selectedPlan == 1,
-                        onSelected: (_) =>
-                            setDialogState(() => selectedPlan = 1),
-                      ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('PLAN 2'),
-                        selected: selectedPlan == 2,
-                        onSelected: (_) =>
-                            setDialogState(() => selectedPlan = 2),
-                      ),
-                    ],
-                  ),
-                  if (hasPlanImg) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        final draftEdit = pt.copyWith(
-                          measure: measureCtrl.text,
-                          fromPoint: fromCtrl.text,
-                          toPoint: toCtrl.text,
-                          notes: notesCtrl.text,
-                          planIndex: selectedPlan,
-                          clearPlanParams: selectedPlan != pt.planIndex,
-                        );
-                        Navigator.of(ctx).pop();
-                        onUpdatePoint(draftEdit);
-                        onEditPointPlanMarker(draftEdit);
-                      },
-                      icon: const Icon(Icons.my_location, size: 16),
-                      label: Text('Posiziona su Plan $selectedPlan'),
-                    ),
-                  ],
-                ],
-              ),
+      builder: (ctx) => AlertDialog(
+        title: Text('Eliminare $code?'),
+        content: const Text('La riga verrà rimossa definitivamente.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.crosshairRed,
+              foregroundColor: Colors.white,
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Annulla'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop(
-                    pt.copyWith(
-                      measure: measureCtrl.text,
-                      fromPoint: fromCtrl.text,
-                      toPoint: toCtrl.text,
-                      notes: notesCtrl.text,
-                      planIndex: selectedPlan,
-                      clearPlanParams: selectedPlan != pt.planIndex,
-                    ),
-                  );
-                },
-                child: const Text('Salva'),
-              ),
-            ],
-          );
-        },
+            child: const Text('Elimina'),
+          ),
+        ],
       ),
     );
-
-    measureCtrl.dispose();
-    fromCtrl.dispose();
-    toCtrl.dispose();
-    notesCtrl.dispose();
-
-    if (updated != null) {
-      onUpdatePoint(updated);
-    }
+    if (ok == true) onDeletePoint(pt);
   }
-}
 
-class _CompositePlanPreviewCard extends StatelessWidget {
-  const _CompositePlanPreviewCard({
-    required this.planNumber,
-    required this.planImgPath,
-    required this.points,
-  });
+  void _openEditBottomSheet(BuildContext context, SurveyPoint pt, String code) {
+    final haCtrl = TextEditingController(text: pt.ha);
+    final hdCtrl = TextEditingController(text: pt.effectiveHd);
+    final vdCtrl = TextEditingController(text: pt.vd);
+    final fromCtrl = TextEditingController(text: pt.fromPoint);
+    final toCtrl = TextEditingController(text: pt.toPoint);
+    final prismCtrl = TextEditingController(text: pt.prismHeight);
+    final notesCtrl = TextEditingController(text: pt.notes);
 
-  final int planNumber;
-  final String planImgPath;
-  final List<SurveyPoint> points;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            4,
+            18,
+            MediaQuery.viewInsetsOf(ctx).bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Modifica Punto $code',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: haCtrl,
+                        style: const TextStyle(fontFamily: AppTheme.fontMono),
+                        decoration: const InputDecoration(labelText: 'HA'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: hdCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        style: const TextStyle(fontFamily: AppTheme.fontMono),
+                        decoration: const InputDecoration(labelText: 'HD (m)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: vdCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        style: const TextStyle(fontFamily: AppTheme.fontMono),
+                        decoration: const InputDecoration(labelText: 'VD (m)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: fromCtrl,
+                        decoration: const InputDecoration(
+                          labelText: '2. Misura da punto',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: toCtrl,
+                        decoration: const InputDecoration(
+                          labelText: '3. A punto',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: prismCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  style: const TextStyle(fontFamily: AppTheme.fontMono),
+                  decoration: const InputDecoration(
+                    labelText: 'Altezza Prisma (m)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: '4. Note'),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      final updated = pt.copyWith(
+                        ha: haCtrl.text.trim(),
+                        hd: hdCtrl.text.trim(),
+                        measure: hdCtrl.text.trim(),
+                        vd: vdCtrl.text.trim(),
+                        fromPoint: fromCtrl.text.trim(),
+                        toPoint: toCtrl.text.trim(),
+                        prismHeight: prismCtrl.text.trim(),
+                        notes: notesCtrl.text.trim(),
+                      );
+                      onUpdatePoint(updated);
+                      Navigator.of(ctx).pop();
+                    },
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text(
+                      'Salva modifiche',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ).whenComplete(() {
+      haCtrl.dispose();
+      hdCtrl.dispose();
+      vdCtrl.dispose();
+      fromCtrl.dispose();
+      toCtrl.dispose();
+      prismCtrl.dispose();
+      notesCtrl.dispose();
+    });
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final markers = <PlanExistingMarker>[];
-    for (var i = 0; i < points.length; i++) {
-      final pt = points[i];
-      if (pt.planIndex == planNumber && pt.planParams != null) {
-        final code = 'P${(i + 1).toString().padLeft(2, '0')}';
-        markers.add(
+  List<PlanExistingMarker> _markersForPlan(int planIdx) {
+    final list = <PlanExistingMarker>[];
+    for (var i = 0; i < stations.length; i++) {
+      final st = stations[i];
+      if (st.planParams != null && st.planIndex == planIdx) {
+        final z = i < geometry.stations.length ? geometry.stations[i].z : 0.0;
+        list.add(
           PlanExistingMarker(
-            id: pt.id,
-            code: code,
-            label: pt.toPoint.trim().isNotEmpty ? pt.toPoint.trim() : code,
-            params: pt.planParams!,
+            id: -1000 - i,
+            code: 'ST${i + 1}',
+            label: st.name.trim().isNotEmpty ? st.name.trim() : 'STAZIONE ${i + 1}',
+            subLabel: formatQuotaLabel(z),
+            params: st.planParams!,
+            color: PlanMarkerColor.blue,
           ),
         );
       }
     }
-
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Plan $planNumber',
-                style:
-                    const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-              Text(
-                '${markers.length} ${markers.length == 1 ? 'p.' : 'p.ti'}',
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontFamily: AppTheme.fontMono,
-                ),
-              ),
-            ],
+    for (var i = 0; i < points.length; i++) {
+      final pt = points[i];
+      if (pt.planIndex == planIdx && pt.planParams != null) {
+        final code = 'P${(i + 1).toString().padLeft(2, '0')}';
+        final z = i < geometry.points.length ? geometry.points[i].z : 0.0;
+        list.add(
+          PlanExistingMarker(
+            id: pt.id,
+            code: code,
+            label: pt.toPoint.trim().isNotEmpty ? pt.toPoint.trim() : code,
+            subLabel: formatQuotaLabel(z),
+            params: pt.planParams!,
+            color: PlanMarkerColor.red,
           ),
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              height: 64,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.file(File(planImgPath), fit: BoxFit.cover),
-                  CustomPaint(
-                    painter: PlanMarkersPainter(existingMarkers: markers),
+        );
+      }
+    }
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final hasAnyData =
+        points.isNotEmpty || plan1ImgPath != null || plan2ImgPath != null;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.ios_share_rounded, size: 18, color: scheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'ESPORTA RILIEVO (${points.length} punti)',
+                    style: theme.textTheme.labelLarge,
                   ),
-                ],
-              ),
+                ),
+                if (points.isNotEmpty && !isClosed)
+                  TextButton.icon(
+                    onPressed: () => _confirmClearAll(context),
+                    icon: const Icon(
+                      Icons.delete_sweep_outlined,
+                      size: 18,
+                      color: AppColors.crosshairRed,
+                    ),
+                    label: const Text(
+                      'Svuota',
+                      style: TextStyle(
+                        color: AppColors.crosshairRed,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _ExportButton(
+                    label: 'Excel .xlsx',
+                    icon: Icons.table_view_rounded,
+                    color: AppColors.excelGreen,
+                    enabled: hasAnyData && !isExporting,
+                    onTap: () => onExport(ExportFormat.xlsx),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ExportButton(
+                    label: 'CAD .dxf',
+                    icon: Icons.architecture_rounded,
+                    color: AppColors.cadIndigo,
+                    enabled: hasAnyData && !isExporting,
+                    onTap: () => onExport(ExportFormat.dxf),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _ExportButton(
+                    label: 'CSV',
+                    icon: Icons.description_outlined,
+                    color: Colors.teal.shade700,
+                    enabled: hasAnyData && !isExporting,
+                    onTap: () => onExport(ExportFormat.csv),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ExportButton(
+                    label: 'ZIP + Tutto',
+                    icon: Icons.folder_zip_outlined,
+                    color: scheme.primary,
+                    enabled: hasAnyData && !isExporting,
+                    onTap: () => onExport(ExportFormat.zip),
+                  ),
+                ),
+              ],
+            ),
+            if (isExporting) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(),
+            ],
+            if (plan1ImgPath != null || plan2ImgPath != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'PLANIMETRIE ANNOTATE (Pin BLU = Stazioni · Pin ROSSO = Punti)',
+                style: theme.textTheme.labelMedium,
+              ),
+              const SizedBox(height: 8),
+              if (plan1ImgPath != null && File(plan1ImgPath!).existsSync())
+                _AnnotatedPlanPreviewCard(
+                  title: 'Planimetria 1',
+                  imagePath: plan1ImgPath!,
+                  markers: _markersForPlan(1),
+                ),
+              if (plan2ImgPath != null && File(plan2ImgPath!).existsSync()) ...[
+                const SizedBox(height: 10),
+                _AnnotatedPlanPreviewCard(
+                  title: 'Planimetria 2',
+                  imagePath: plan2ImgPath!,
+                  markers: _markersForPlan(2),
+                ),
+              ],
+            ],
+            const SizedBox(height: 16),
+            Text('TABELLA PUNTI RILIEVO', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            if (points.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.asset(
+                        'assets/images/img_empty_survey.jpg',
+                        height: 120,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Nessun punto registrato',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Acquisisci schermo Nikon C-100 o inserisci i dati manualmente.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: points.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, idx) {
+                  final pt = points[idx];
+                  final code = 'P${(idx + 1).toString().padLeft(2, '0')}';
+                  final pose =
+                      idx < geometry.points.length ? geometry.points[idx] : null;
+                  final zLabel =
+                      pose != null ? formatQuotaLabel(pose.z) : 'Q: 0.000 m';
 
-class _HeaderCell extends StatelessWidget {
-  const _HeaderCell(this.text, this.width);
-  final String text;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: Text(text, style: Theme.of(context).textTheme.labelLarge),
-      ),
-    );
-  }
-}
-
-class _BodyCell extends StatelessWidget {
-  const _BodyCell(this.text, this.width);
-  final String text;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.bodyMedium,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: scheme.outline.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                code,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontMono,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${pt.fromPoint.isEmpty ? '?' : pt.fromPoint} → ${pt.toPoint.isEmpty ? '-' : pt.toPoint}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              zLabel,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontMono,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.excelGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            if (pt.ha.trim().isNotEmpty)
+                              _MonoChip(label: 'HA', val: pt.ha.trim()),
+                            if (pt.effectiveHd.isNotEmpty)
+                              _MonoChip(
+                                  label: 'HD', val: '${pt.effectiveHd} m'),
+                            if (pt.vd.trim().isNotEmpty)
+                              _MonoChip(label: 'VD', val: '${pt.vd.trim()} m'),
+                            if (pt.prismHeight.trim().isNotEmpty)
+                              _MonoChip(
+                                label: 'HP',
+                                val: '${pt.prismHeight.trim()} m',
+                              ),
+                          ],
+                        ),
+                        if (pt.notes.trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            pt.notes.trim(),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            if (pt.screenImgPath != null &&
+                                File(pt.screenImgPath!).existsSync())
+                              _ThumbChip(
+                                path: pt.screenImgPath!,
+                                label: 'Schermo',
+                              ),
+                            if (pt.refAImgPath != null &&
+                                File(pt.refAImgPath!).existsSync()) ...[
+                              const SizedBox(width: 6),
+                              _ThumbChip(
+                                path: pt.refAImgPath!,
+                                label: 'Rif. A',
+                              ),
+                            ],
+                            const Spacer(),
+                            if (!isClosed) ...[
+                              IconButton(
+                                onPressed: () => onOpenPlanMarkerForPoint(pt),
+                                icon: Icon(
+                                  Icons.location_on_outlined,
+                                  size: 19,
+                                  color: pt.planParams != null
+                                      ? AppColors.crosshairRed
+                                      : scheme.onSurfaceVariant,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Pin Planimetria',
+                              ),
+                              IconButton(
+                                onPressed: () =>
+                                    _openEditBottomSheet(context, pt, code),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  size: 19,
+                                  color: scheme.primary,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Modifica punto',
+                              ),
+                              IconButton(
+                                onPressed: () =>
+                                    _confirmDeletePoint(context, pt, code),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 19,
+                                  color: AppColors.crosshairRed,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Elimina punto',
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ThumbCell extends StatelessWidget {
-  const _ThumbCell({required this.path, required this.onTap});
-  final String path;
+class _ExportButton extends StatelessWidget {
+  const _ExportButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.file(
-          File(path),
-          width: 54,
-          height: 54,
-          fit: BoxFit.cover,
+    return SizedBox(
+      height: 46,
+      child: FilledButton.icon(
+        onPressed: enabled
+            ? () {
+                HapticFeedback.selectionClick();
+                onTap();
+              }
+            : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
         ),
+        icon: Icon(icon, size: 18),
+        label: Text(
+          label,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonoChip extends StatelessWidget {
+  const _MonoChip({required this.label, required this.val});
+  final String label;
+  final String val;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        '$label: $val',
+        style: const TextStyle(
+          fontFamily: AppTheme.fontMono,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _ThumbChip extends StatelessWidget {
+  const _ThumbChip({required this.path, required this.label});
+  final String path;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (_) => PhotoPreviewDialog(imagePath: path, title: label),
+      ),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: Image.file(
+                File(path),
+                width: 24,
+                height: 24,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 3),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnnotatedPlanPreviewCard extends StatefulWidget {
+  const _AnnotatedPlanPreviewCard({
+    required this.title,
+    required this.imagePath,
+    required this.markers,
+  });
+
+  final String title;
+  final String imagePath;
+  final List<PlanExistingMarker> markers;
+
+  @override
+  State<_AnnotatedPlanPreviewCard> createState() =>
+      _AnnotatedPlanPreviewCardState();
+}
+
+class _AnnotatedPlanPreviewCardState extends State<_AnnotatedPlanPreviewCard> {
+  double _aspectRatio = 4 / 3;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveRatio();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnnotatedPlanPreviewCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imagePath != widget.imagePath) _resolveRatio();
+  }
+
+  Future<void> _resolveRatio() async {
+    try {
+      final bytes = await File(widget.imagePath).readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final w = frame.image.width;
+      final h = frame.image.height;
+      frame.image.dispose();
+      if (mounted && w > 0 && h > 0) {
+        setState(() => _aspectRatio = w / h);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.35)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                Text(
+                  widget.title,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '${widget.markers.length} pin',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFamily: AppTheme.fontMono,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AspectRatio(
+            aspectRatio: _aspectRatio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.file(File(widget.imagePath), fit: BoxFit.cover),
+                CustomPaint(
+                  painter: PlanMarkersPainter(
+                    existingMarkers: widget.markers,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
