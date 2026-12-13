@@ -205,6 +205,28 @@ export async function signInWithGoogle(): Promise<User> {
     err.code = 'auth/not-configured';
     throw err;
   }
+  // In Capacitor Android WebViews, signInWithPopup often fails with operation-not-allowed / auth/popup-blocked / action-not-permitted.
+  // Use signInWithRedirect directly when running in a mobile WebView or non-standard browser popup context.
+  const isMobileApp =
+    typeof navigator !== 'undefined' &&
+    (/capacitor|cordova|android|iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (window as unknown as { Capacitor?: unknown }).Capacitor !== undefined);
+
+  if (isMobileApp) {
+    await signInWithRedirect(auth, googleProvider);
+    const res = await getRedirectResult(auth);
+    if (res && res.user) {
+      return res.user;
+    }
+    return auth.currentUser ?? (await new Promise<User>((resolve, reject) => {
+      const unsub = auth!.onAuthStateChanged((user) => {
+        unsub();
+        if (user) resolve(user);
+        else reject(new Error('Auth redirect pending'));
+      });
+    }));
+  }
+
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
@@ -213,16 +235,14 @@ export async function signInWithGoogle(): Promise<User> {
       typeof error === 'object' && error !== null && 'code' in error
         ? String((error as { code?: unknown }).code)
         : '';
-    // If popup is blocked, unauthorized domain in WebView, or mobile app context, fallback to signInWithRedirect
     if (
       code === 'auth/popup-blocked' ||
       code === 'auth/popup-closed-by-user' ||
       code === 'auth/cancelled-popup-request' ||
       code === 'auth/unauthorized-domain' ||
-      /capacitor|cordova|android|iphone|ipad|ipod/i.test(navigator.userAgent)
+      code === 'auth/operation-not-allowed'
     ) {
       await signInWithRedirect(auth, googleProvider);
-      // getRedirectResult will resolve on page reload
       const res = await getRedirectResult(auth);
       if (res && res.user) {
         return res.user;

@@ -137,7 +137,7 @@ export function SurveyHeader({
     'Account';
 
   return (
-    <section className="rounded-[18px] border border-[#A8A29E]/45 bg-[#FAF9F6] dark:border-[#57534E]/60 dark:bg-[#1E1B18]">
+    <section className="rounded-[18px] border border-[#A8A29E]/45 bg-[#FAF9F6] pt-3 sm:pt-4 dark:border-[#57534E]/60 dark:bg-[#1E1B18]">
       {/* Top header strip (#7E8477) */}
       <div className="relative rounded-t-[17px] bg-[#7E8477]">
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-[17px]">
