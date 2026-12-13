@@ -211,15 +211,15 @@ class _SurveyHeaderState extends State<SurveyHeader> {
             ],
             Row(
               children: [
-                Icon(Icons.business_rounded, size: 18, color: scheme.primary),
+                Icon(Icons.business_rounded, size: 20, color: scheme.primary),
                 const SizedBox(width: 8),
                 Text(
-                  'CANTIERE E STAZIONI',
-                  style: theme.textTheme.labelLarge,
+                  'Cantiere e Stazioni',
+                  style: theme.textTheme.titleMedium,
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             TextField(
               controller: _titleController,
               enabled: !isClosed,
@@ -231,36 +231,30 @@ class _SurveyHeaderState extends State<SurveyHeader> {
               ),
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _dateTimeController,
-                    enabled: !isClosed,
-                    onChanged: widget.onSurveyDateTimeChanged,
-                    readOnly: true,
-                    onTap: isClosed ? null : () => _pickDateTimeNative(context),
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontMono,
-                      fontSize: 13,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Data e ora rilievo',
-                      prefixIcon: const Icon(Icons.event_outlined, size: 18),
-                      suffixIcon: isClosed
-                          ? null
-                          : IconButton(
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                widget.onRefreshSurveyDateTime();
-                              },
-                              icon: const Icon(Icons.schedule, size: 18),
-                              tooltip: 'Imposta adesso',
-                            ),
-                    ),
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _dateTimeController,
+              enabled: !isClosed,
+              onChanged: widget.onSurveyDateTimeChanged,
+              readOnly: true,
+              onTap: isClosed ? null : () => _pickDateTimeNative(context),
+              style: const TextStyle(
+                fontFamily: AppTheme.fontMono,
+                fontSize: 13,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Data e ora rilievo',
+                prefixIcon: const Icon(Icons.event_outlined, size: 18),
+                suffixIcon: isClosed
+                    ? null
+                    : IconButton(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          widget.onRefreshSurveyDateTime();
+                        },
+                        icon: const Icon(Icons.schedule, size: 18),
+                        tooltip: 'Imposta adesso',
+                      ),
+              ),
             ),
             const SizedBox(height: 10),
             Row(
@@ -283,7 +277,7 @@ class _SurveyHeaderState extends State<SurveyHeader> {
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
-                  height: 46,
+                  height: 48,
                   child: FilledButton.tonalIcon(
                     onPressed: (isClosed || widget.isLocating)
                         ? null
@@ -303,14 +297,14 @@ class _SurveyHeaderState extends State<SurveyHeader> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const Divider(height: 24),
             Row(
               children: [
                 Text(
-                  'SORGENTE FOTO:',
-                  style: theme.textTheme.labelMedium,
+                  'Sorgente foto',
+                  style: theme.textTheme.titleSmall,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: SegmentedButton<PhotoSource>(
                     style: SegmentedButton.styleFrom(
@@ -340,36 +334,40 @@ class _SurveyHeaderState extends State<SurveyHeader> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const Divider(height: 24),
             Row(
               children: [
                 const Icon(
-                  Icons.location_on,
-                  size: 16,
+                  Icons.location_on_outlined,
+                  size: 18,
                   color: AppColors.stationBlue,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'STAZIONI (${widget.stations.length})',
-                    style: theme.textTheme.labelLarge,
+                    'Stazioni (${widget.stations.length})',
+                    style: theme.textTheme.titleSmall,
                   ),
                 ),
                 if (!isClosed)
-                  TextButton.icon(
+                  FilledButton.tonalIcon(
                     onPressed: () {
                       HapticFeedback.selectionClick();
                       widget.onAddStation();
                     },
-                    icon: const Icon(Icons.add_circle_outline, size: 17),
-                    label: const Text('Aggiungi stazione'),
-                    style: TextButton.styleFrom(
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Stazione'),
+                    style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             for (var i = 0; i < widget.stations.length; i++) ...[
               _StationRow(
                 index: i,
@@ -388,9 +386,9 @@ class _SurveyHeaderState extends State<SurveyHeader> {
               ),
               if (i < widget.stations.length - 1) const SizedBox(height: 8),
             ],
-            const SizedBox(height: 14),
-            Text('PLANIMETRIE DI CANTIERE', style: theme.textTheme.labelLarge),
-            const SizedBox(height: 8),
+            const Divider(height: 24),
+            Text('Planimetrie di cantiere', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -402,7 +400,7 @@ class _SurveyHeaderState extends State<SurveyHeader> {
                     onRemove: widget.onRemovePlan1,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: _PlanTileButton(
                     title: 'Planimetria 2',
@@ -453,78 +451,73 @@ class _StationRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final hasPin = station.planParams != null;
 
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: hasPin
-              ? AppColors.stationBlue.withValues(alpha: 0.45)
-              : scheme.outline.withValues(alpha: 0.3),
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 5,
+              child: TextField(
+                controller: nameController,
+                enabled: enabled,
+                onChanged: onNameChanged,
+                decoration: InputDecoration(
+                  labelText: 'Stazione ${index + 1}',
+                  hintText: 'Es. ST${index + 1}',
+                  fillColor: scheme.surface,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
+              child: TextField(
+                controller: heightController,
+                enabled: enabled,
+                onChanged: onHeightChanged,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                style: const TextStyle(fontFamily: AppTheme.fontMono),
+                decoration: InputDecoration(
+                  labelText: 'Alt. m',
+                  hintText: '1.55',
+                  fillColor: scheme.surface,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton.filledTonal(
+              onPressed: enabled ? onPinTap : null,
+              style: IconButton.styleFrom(
+                backgroundColor: hasPin
+                    ? AppColors.stationBlue
+                    : (hasAnyPlan ? AppColors.stationBlueSoft : null),
+                foregroundColor: hasPin
+                    ? Colors.white
+                    : (hasAnyPlan ? AppColors.stationBlue : null),
+              ),
+              icon: const Icon(Icons.location_on_outlined, size: 20),
+              tooltip: hasPin
+                  ? 'Modifica pin blu su Plan ${station.planIndex}'
+                  : 'Posiziona pin blu su planimetria',
+            ),
+            if (canDelete && enabled)
+              IconButton(
+                onPressed: onDelete,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: scheme.error,
+                ),
+                tooltip: 'Rimuovi stazione',
+              ),
+          ],
         ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 5,
-            child: TextField(
-              controller: nameController,
-              enabled: enabled,
-              onChanged: onNameChanged,
-              decoration: InputDecoration(
-                labelText: 'STAZIONE ${index + 1}',
-                hintText: 'Es. ST${index + 1}',
-                fillColor: scheme.surface,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 3,
-            child: TextField(
-              controller: heightController,
-              enabled: enabled,
-              onChanged: onHeightChanged,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
-              ),
-              style: const TextStyle(fontFamily: AppTheme.fontMono),
-              decoration: InputDecoration(
-                labelText: 'Alt. m',
-                hintText: '1.55',
-                fillColor: scheme.surface,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          IconButton.filledTonal(
-            onPressed: enabled ? onPinTap : null,
-            style: IconButton.styleFrom(
-              backgroundColor: hasPin
-                  ? AppColors.stationBlue
-                  : (hasAnyPlan ? AppColors.stationBlueSoft : null),
-              foregroundColor: hasPin
-                  ? Colors.white
-                  : (hasAnyPlan ? AppColors.stationBlue : null),
-            ),
-            icon: const Icon(Icons.location_on_outlined, size: 20),
-            tooltip: hasPin
-                ? 'Modifica pin blu su Plan ${station.planIndex}'
-                : 'Posiziona pin blu su planimetria',
-          ),
-          if (canDelete && enabled)
-            IconButton(
-              onPressed: onDelete,
-              icon: const Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: AppColors.crosshairRed,
-              ),
-              tooltip: 'Rimuovi stazione',
-            ),
-        ],
       ),
     );
   }
@@ -550,85 +543,84 @@ class _PlanTileButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final hasFile = imagePath != null && File(imagePath!).existsSync();
 
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: hasFile
-              ? AppColors.resedaGreen.withValues(alpha: 0.65)
-              : scheme.outline.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: hasFile
-                ? () => showDialog<void>(
-                      context: context,
-                      builder: (_) => PhotoPreviewDialog(
-                        imagePath: imagePath!,
-                        title: title,
-                      ),
-                    )
-                : (enabled ? onPick : null),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: 44,
-                height: 44,
-                color: scheme.surfaceContainerHighest,
-                child: hasFile
-                    ? Image.file(File(imagePath!), fit: BoxFit.cover)
-                    : Icon(
-                        Icons.map_outlined,
-                        size: 20,
-                        color: scheme.onSurfaceVariant,
-                      ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+    return Material(
+      color: hasFile
+          ? scheme.secondaryContainer.withValues(alpha: 0.45)
+          : scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: hasFile
+            ? () => showDialog<void>(
+                  context: context,
+                  builder: (_) => PhotoPreviewDialog(
+                    imagePath: imagePath!,
+                    title: title,
                   ),
+                )
+            : (enabled ? onPick : null),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  color: scheme.surfaceContainerHigh,
+                  child: hasFile
+                      ? Image.file(File(imagePath!), fit: BoxFit.cover)
+                      : Icon(
+                          Icons.map_outlined,
+                          size: 20,
+                          color: scheme.onSurfaceVariant,
+                        ),
                 ),
-                const SizedBox(height: 2),
-                InkWell(
-                  onTap: enabled ? onPick : null,
-                  child: Text(
-                    hasFile ? 'Cambia foto' : 'Carica foto',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: enabled ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 2),
+                    InkWell(
+                      onTap: enabled ? onPick : null,
+                      child: Text(
+                        hasFile ? 'Cambia foto' : 'Carica foto',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color:
+                              enabled ? scheme.primary : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          if (hasFile && enabled)
-            IconButton(
-              onPressed: onRemove,
-              icon: const Icon(
-                Icons.delete_outline,
-                size: 18,
-                color: AppColors.crosshairRed,
               ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              tooltip: 'Rimuovi $title',
-            ),
-        ],
+              if (hasFile && enabled)
+                IconButton(
+                  onPressed: onRemove,
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: scheme.error,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  tooltip: 'Rimuovi $title',
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

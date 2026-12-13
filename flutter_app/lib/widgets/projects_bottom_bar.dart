@@ -73,24 +73,22 @@ class ProjectsBottomBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'GESTIONE PROGETTO ($savedProjectsCount in memoria)',
-                        style: theme.textTheme.labelLarge,
+                        'Gestione progetto ($savedProjectsCount in memoria)',
+                        style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: 2),
                       Text.rich(
                         TextSpan(
                           text: '$displayTitle · ',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          style: theme.textTheme.bodySmall,
                           children: [
                             TextSpan(
                               text: isClosed ? 'Chiuso' : 'Attivo',
                               style: TextStyle(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w700,
                                 color: isClosed
-                                    ? AppColors.crosshairRed
-                                    : AppColors.excelGreen,
+                                    ? scheme.error
+                                    : scheme.tertiary,
                               ),
                             ),
                           ],
@@ -102,13 +100,9 @@ class ProjectsBottomBar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                OutlinedButton.icon(
+                FilledButton.tonalIcon(
                   onPressed: onEditOrOpenProjects,
-                  icon: Icon(
-                    Icons.folder_open,
-                    size: 16,
-                    color: scheme.primary,
-                  ),
+                  icon: const Icon(Icons.folder_open, size: 16),
                   label: Text(
                     'Archivio ($savedProjectsCount)',
                     style: const TextStyle(fontSize: 12),

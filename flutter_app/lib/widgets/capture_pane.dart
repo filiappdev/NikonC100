@@ -139,16 +139,19 @@ class _CapturePaneState extends State<CapturePane> {
           children: [
             Row(
               children: [
-                Icon(Icons.center_focus_weak_rounded,
-                    size: 18, color: scheme.primary),
+                Icon(
+                  Icons.center_focus_weak_rounded,
+                  size: 20,
+                  color: scheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Text(
-                  '1. SCHERMO NIKON C-100 (HA / HD / VD)',
-                  style: theme.textTheme.labelLarge,
+                  '1. Schermo Nikon C-100 (HA / HD / VD)',
+                  style: theme.textTheme.titleMedium,
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -165,20 +168,15 @@ class _CapturePaneState extends State<CapturePane> {
                       : (!widget.isClosed ? widget.onPickScreenPhoto : null),
                   child: Stack(
                     children: [
-                      Container(
-                        width: 110,
-                        height: 132,
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: hasScreenImg
-                                ? scheme.primary
-                                : scheme.outline.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
+                      Material(
+                        color: hasScreenImg
+                            ? scheme.primaryContainer.withValues(alpha: 0.3)
+                            : scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(16),
+                        clipBehavior: Clip.antiAlias,
+                        child: SizedBox(
+                          width: 112,
+                          height: 142,
                           child: hasScreenImg
                               ? Image.file(File(screenImg), fit: BoxFit.cover)
                               : Column(
@@ -196,7 +194,7 @@ class _CapturePaneState extends State<CapturePane> {
                                       'Schermo\nC-100',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
                                         color: scheme.onSurfaceVariant,
                                       ),
@@ -207,8 +205,8 @@ class _CapturePaneState extends State<CapturePane> {
                       ),
                       if (hasScreenImg && !widget.isClosed)
                         Positioned(
-                          top: 4,
-                          right: 4,
+                          top: 6,
+                          right: 6,
                           child: InkWell(
                             onTap: widget.onRemoveScreenPhoto,
                             child: Container(
@@ -290,12 +288,12 @@ class _CapturePaneState extends State<CapturePane> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: SizedBox(
-                    height: 44,
+                    height: 46,
                     child: FilledButton.icon(
                       onPressed: widget.isClosed ? null : widget.onPickScreenPhoto,
                       icon: Icon(
@@ -304,16 +302,13 @@ class _CapturePaneState extends State<CapturePane> {
                             : Icons.camera_alt_outlined,
                         size: 18,
                       ),
-                      label: const Text(
-                        'Foto Schermo',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      label: const Text('Foto Schermo'),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
-                  height: 44,
+                  height: 46,
                   child: FilledButton.tonalIcon(
                     onPressed: (widget.isClosed || widget.isOcrRunning)
                         ? null
@@ -330,47 +325,43 @@ class _CapturePaneState extends State<CapturePane> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _fromCtrl,
-                    enabled: !widget.isClosed,
-                    onChanged: widget.onFromChanged,
-                    decoration: InputDecoration(
-                      labelText: '2. Misura da punto',
-                      hintText: 'Es. STAZIONE 1 o A',
-                      suffixIcon: widget.isClosed
-                          ? null
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  onPressed: widget.onCopyLastToPoint,
-                                  icon: const Icon(Icons.content_copy_rounded,
-                                      size: 18),
-                                  tooltip: "Copia ultimo 'A punto'",
-                                ),
-                                IconButton(
-                                  onPressed: () =>
-                                      widget.onToggleVoice(VoiceField.fromPoint),
-                                  icon: Icon(
-                                    widget.listeningField == VoiceField.fromPoint
-                                        ? Icons.mic
-                                        : Icons.mic_none,
-                                    color: widget.listeningField ==
-                                            VoiceField.fromPoint
-                                        ? AppColors.crosshairRed
-                                        : null,
-                                  ),
-                                ),
-                              ],
+            const Divider(height: 24),
+            TextField(
+              controller: _fromCtrl,
+              enabled: !widget.isClosed,
+              onChanged: widget.onFromChanged,
+              decoration: InputDecoration(
+                labelText: '2. Misura da punto',
+                hintText: 'Es. STAZIONE 1 o A',
+                suffixIcon: widget.isClosed
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: widget.onCopyLastToPoint,
+                            icon: const Icon(
+                              Icons.content_copy_rounded,
+                              size: 18,
                             ),
-                    ),
-                  ),
-                ),
-              ],
+                            tooltip: "Copia ultimo 'A punto'",
+                          ),
+                          IconButton(
+                            onPressed: () =>
+                                widget.onToggleVoice(VoiceField.fromPoint),
+                            icon: Icon(
+                              widget.listeningField == VoiceField.fromPoint
+                                  ? Icons.mic
+                                  : Icons.mic_none,
+                              color:
+                                  widget.listeningField == VoiceField.fromPoint
+                                      ? scheme.error
+                                      : null,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
             ),
             const SizedBox(height: 10),
             Row(
@@ -394,7 +385,7 @@ class _CapturePaneState extends State<CapturePane> {
                                     ? Icons.mic
                                     : Icons.mic_none,
                                 color: widget.listeningField == VoiceField.toPoint
-                                    ? AppColors.crosshairRed
+                                    ? scheme.error
                                     : null,
                               ),
                             ),
@@ -440,221 +431,215 @@ class _CapturePaneState extends State<CapturePane> {
                               ? Icons.mic
                               : Icons.mic_none,
                           color: widget.listeningField == VoiceField.notes
-                              ? AppColors.crosshairRed
+                              ? scheme.error
                               : null,
                         ),
                       ),
               ),
             ),
-            const SizedBox(height: 14),
+            const Divider(height: 24),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Colonna sinistra: Planimetria punto (Pin Rosso)
                 Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: activePlanParams != null
-                            ? AppColors.crosshairRed.withValues(alpha: 0.55)
-                            : scheme.outline.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Planimetria punto',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
+                  child: Material(
+                    color: activePlanParams != null
+                        ? scheme.errorContainer.withValues(alpha: 0.35)
+                        : scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Planimetria punto',
+                            style: theme.textTheme.titleSmall,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        SegmentedButton<int>(
-                          style: SegmentedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: 1, label: Text('PLAN 1')),
-                            ButtonSegment(value: 2, label: Text('PLAN 2')),
-                          ],
-                          selected: {widget.draft.planIndex},
-                          onSelectionChanged: widget.isClosed
-                              ? null
-                              : (sel) {
-                                  if (sel.isNotEmpty) {
-                                    HapticFeedback.selectionClick();
-                                    widget.onDraftPlanIndexChanged(sel.first);
-                                  }
-                                },
-                        ),
-                        const SizedBox(height: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: (widget.isClosed || !hasActivePlan)
-                              ? null
-                              : widget.onOpenDraftPlanMarker,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: activePlanParams != null
-                                ? AppColors.crosshairRed.withValues(alpha: 0.14)
-                                : null,
-                            foregroundColor: activePlanParams != null
-                                ? AppColors.crosshairRed
-                                : null,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          icon: const Icon(Icons.location_on_outlined, size: 17),
-                          label: Text(
-                            activePlanParams != null
-                                ? 'Pin (${activePlanParams.xPct.toStringAsFixed(0)}%, ${activePlanParams.yPct.toStringAsFixed(0)}%)'
-                                : (hasActivePlan
-                                    ? 'Segna su Plan ${widget.draft.planIndex}'
-                                    : 'Carica Plan ${widget.draft.planIndex}'),
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (activePlanParams != null && !widget.isClosed) ...[
-                          const SizedBox(height: 4),
-                          TextButton(
-                            onPressed: widget.onClearDraftPlanMarker,
-                            style: TextButton.styleFrom(
+                          const SizedBox(height: 8),
+                          SegmentedButton<int>(
+                            style: SegmentedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              foregroundColor: AppColors.crosshairRed,
                             ),
-                            child: const Text(
-                              'Rimuovi pin',
-                              style: TextStyle(fontSize: 11),
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(value: 1, label: Text('Plan 1')),
+                              ButtonSegment(value: 2, label: Text('Plan 2')),
+                            ],
+                            selected: {widget.draft.planIndex},
+                            onSelectionChanged: widget.isClosed
+                                ? null
+                                : (sel) {
+                                    if (sel.isNotEmpty) {
+                                      HapticFeedback.selectionClick();
+                                      widget.onDraftPlanIndexChanged(sel.first);
+                                    }
+                                  },
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: (widget.isClosed || !hasActivePlan)
+                                ? null
+                                : widget.onOpenDraftPlanMarker,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: activePlanParams != null
+                                  ? AppColors.crosshairRed.withValues(alpha: 0.14)
+                                  : null,
+                              foregroundColor: activePlanParams != null
+                                  ? AppColors.crosshairRed
+                                  : null,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            icon: const Icon(Icons.location_on_outlined, size: 17),
+                            label: Text(
+                              activePlanParams != null
+                                  ? 'Pin (${activePlanParams.xPct.toStringAsFixed(0)}%, ${activePlanParams.yPct.toStringAsFixed(0)}%)'
+                                  : (hasActivePlan
+                                      ? 'Segna su Plan ${widget.draft.planIndex}'
+                                      : 'Carica Plan ${widget.draft.planIndex}'),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          if (activePlanParams != null && !widget.isClosed) ...[
+                            const SizedBox(height: 4),
+                            TextButton(
+                              onPressed: widget.onClearDraftPlanMarker,
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: scheme.error,
+                              ),
+                              child: const Text(
+                                'Rimuovi pin',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 // Colonna destra: 5. Rif. punto AL PUNTO con mirino collimato
                 Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: hasRefA
-                            ? AppColors.crosshairRed.withValues(alpha: 0.55)
-                            : scheme.outline.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          '5. Rif. AL PUNTO',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
+                  child: Material(
+                    color: hasRefA
+                        ? scheme.errorContainer.withValues(alpha: 0.3)
+                        : scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '5. Rif. Al Punto',
+                            style: theme.textTheme.titleSmall,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        GestureDetector(
-                          onTap: hasRefA
-                              ? () => showDialog<void>(
-                                    context: context,
-                                    builder: (_) => PhotoPreviewDialog(
-                                      imagePath: refAImg,
-                                      title: '5. Rif. punto AL PUNTO',
-                                    ),
-                                  )
-                              : (!widget.isClosed ? widget.onPickRefAPhoto : null),
-                          child: Stack(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  height: 84,
-                                  width: double.infinity,
-                                  color: scheme.surfaceContainerHighest,
-                                  child: hasRefA
-                                      ? Image.file(
-                                          File(refAImg),
-                                          fit: BoxFit.cover,
-                                        )
-                                      : Icon(
-                                          Icons.my_location_rounded,
-                                          size: 28,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                ),
-                              ),
-                              if (hasRefA && !widget.isClosed)
-                                Positioned(
-                                  top: 4,
-                                  right: 4,
-                                  child: InkWell(
-                                    onTap: widget.onRemoveRefAPhoto,
-                                    child: Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.72),
-                                        shape: BoxShape.circle,
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: hasRefA
+                                ? () => showDialog<void>(
+                                      context: context,
+                                      builder: (_) => PhotoPreviewDialog(
+                                        imagePath: refAImg,
+                                        title: '5. Rif. punto AL PUNTO',
                                       ),
-                                      child: const Icon(
-                                        Icons.close,
-                                        size: 13,
-                                        color: Colors.white,
+                                    )
+                                : (!widget.isClosed
+                                    ? widget.onPickRefAPhoto
+                                    : null),
+                            child: Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    height: 84,
+                                    width: double.infinity,
+                                    color: scheme.surfaceContainerHigh,
+                                    child: hasRefA
+                                        ? Image.file(
+                                            File(refAImg),
+                                            fit: BoxFit.cover,
+                                          )
+                                        : Icon(
+                                            Icons.my_location_rounded,
+                                            size: 28,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                  ),
+                                ),
+                                if (hasRefA && !widget.isClosed)
+                                  Positioned(
+                                    top: 4,
+                                    right: 4,
+                                    child: InkWell(
+                                      onTap: widget.onRemoveRefAPhoto,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.72),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.close,
+                                          size: 13,
+                                          color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: widget.isClosed
+                                      ? null
+                                      : widget.onPickRefAPhoto,
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.add_a_photo_outlined,
+                                    size: 15,
+                                  ),
+                                  label: Text(
+                                    hasRefA ? 'Cambia' : 'Foto',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ),
+                              ),
+                              if (hasRefA && !widget.isClosed) ...[
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  onPressed: widget.onEditRefACrosshair,
+                                  icon: Icon(
+                                    Icons.tune,
+                                    size: 18,
+                                    color: scheme.error,
+                                  ),
+                                  tooltip: 'Regola mirino',
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ],
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: widget.isClosed
-                                    ? null
-                                    : widget.onPickRefAPhoto,
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6),
-                                ),
-                                icon: const Icon(Icons.add_a_photo_outlined,
-                                    size: 15),
-                                label: Text(
-                                  hasRefA ? 'Cambia' : 'Foto',
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                              ),
-                            ),
-                            if (hasRefA && !widget.isClosed) ...[
-                              const SizedBox(width: 4),
-                              IconButton(
-                                onPressed: widget.onEditRefACrosshair,
-                                icon: const Icon(
-                                  Icons.tune,
-                                  size: 18,
-                                  color: AppColors.crosshairRed,
-                                ),
-                                tooltip: 'Regola mirino',
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -671,10 +656,10 @@ class _CapturePaneState extends State<CapturePane> {
                         widget.onAddPoint();
                       },
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.resedaGreen,
-                  foregroundColor: Colors.white,
+                  backgroundColor: scheme.secondary,
+                  foregroundColor: scheme.onSecondary,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 icon: const Icon(Icons.add_task_rounded, size: 22),

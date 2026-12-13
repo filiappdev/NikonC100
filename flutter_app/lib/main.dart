@@ -197,12 +197,12 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'STAZIONE TOTALE',
+                  'Stazione Totale',
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
-                    letterSpacing: 0.4,
+                    letterSpacing: 0.1,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -249,7 +249,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
           tooltip: 'Archivio Cantieri',
         ),
         Padding(
-          padding: const EdgeInsets.only(right: 8),
+          padding: const EdgeInsets.only(right: 10),
           child: signedIn
               ? PopupMenuButton<String>(
                   tooltip: vm.userEmail ?? 'Account Google',
@@ -291,7 +291,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                     ),
                   ],
                   child: CircleAvatar(
-                    radius: 16,
+                    radius: 17,
                     backgroundColor: AppColors.excelGreen,
                     backgroundImage: (vm.userPhotoUrl != null &&
                             vm.userPhotoUrl!.isNotEmpty)
@@ -312,15 +312,15 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                         : null,
                   ),
                 )
-              : FilledButton(
+              : FilledButton.tonal(
                   onPressed: vm.isAuthBusy ? null : vm.signInWithGoogle,
                   style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    backgroundColor: Colors.white.withValues(alpha: 0.22),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    minimumSize: const Size(0, 36),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                   ),
                   child: vm.isAuthBusy
@@ -335,7 +335,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                       : const Text(
                           'Accedi',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -352,6 +352,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
     final pts = vm.points;
     final geom = vm.geometry;
     final isClosed = cur.status == ProjectStatus.closed;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (vm.crosshairTarget != null) {
       return CrosshairEditorScreen(
@@ -512,97 +513,149 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
       onOpenProjectsManager: () => _openProjectsModal(context, vm),
     );
 
-    final isWide = MediaQuery.sizeOf(context).width >= 900;
+    final isWide = MediaQuery.sizeOf(context).width >= 860;
 
-    return Scaffold(
-      appBar: _buildNativeAppBar(context, vm),
-      body: isWide
-          ? Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: Scaffold(
+        appBar: _buildNativeAppBar(context, vm),
+        body: isWide
+            ? Row(
                 children: [
-                  SizedBox(
-                    width: 470,
-                    child: ListView(
-                      children: [
-                        headerWidget,
-                        const SizedBox(height: 12),
-                        captureWidget,
-                      ],
-                    ),
+                  NavigationRail(
+                    selectedIndex: _mobileTabIndex == 2 ? 1 : 0,
+                    onDestinationSelected: (idx) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _mobileTabIndex = idx == 1 ? 2 : 0);
+                    },
+                    labelType: NavigationRailLabelType.all,
+                    destinations: [
+                      NavigationRailDestination(
+                        icon: Badge.count(
+                          count: pts.length,
+                          isLabelVisible: pts.isNotEmpty,
+                          child: const Icon(Icons.architecture_outlined),
+                        ),
+                        selectedIcon: Badge.count(
+                          count: pts.length,
+                          isLabelVisible: pts.isNotEmpty,
+                          child: const Icon(Icons.architecture),
+                        ),
+                        label: const Text('Rilievo'),
+                      ),
+                      const NavigationRailDestination(
+                        icon: Icon(Icons.settings_outlined),
+                        selectedIcon: Icon(Icons.settings),
+                        label: Text('Impostazioni'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 14),
+                  const VerticalDivider(width: 1),
                   Expanded(
-                    child: ListView(
-                      children: [
-                        tableWidget,
-                        const SizedBox(height: 12),
-                        projectsBar,
-                      ],
+                    child: _mobileTabIndex == 2
+                        ? Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 680),
+                              child: settingsWidget,
+                            ),
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 460,
+                                  child: ListView(
+                                    children: [
+                                      headerWidget,
+                                      const SizedBox(height: 16),
+                                      captureWidget,
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: ListView(
+                                    children: [
+                                      tableWidget,
+                                      const SizedBox(height: 16),
+                                      projectsBar,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ],
+              )
+            : IndexedStack(
+                index: _mobileTabIndex,
+                children: [
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    children: [
+                      headerWidget,
+                      const SizedBox(height: 16),
+                      captureWidget,
+                      const SizedBox(height: 16),
+                      projectsBar,
+                    ],
+                  ),
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    children: [
+                      tableWidget,
+                      const SizedBox(height: 16),
+                      projectsBar,
+                    ],
+                  ),
+                  settingsWidget,
+                ],
+              ),
+        bottomNavigationBar: isWide
+            ? null
+            : NavigationBar(
+                selectedIndex: _mobileTabIndex,
+                onDestinationSelected: (idx) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _mobileTabIndex = idx);
+                },
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.camera_alt_outlined),
+                    selectedIcon: Icon(Icons.camera_alt),
+                    label: 'Acquisizione',
+                  ),
+                  NavigationDestination(
+                    icon: Badge.count(
+                      count: pts.length,
+                      isLabelVisible: pts.isNotEmpty,
+                      child: const Icon(Icons.table_chart_outlined),
                     ),
+                    selectedIcon: Badge.count(
+                      count: pts.length,
+                      isLabelVisible: pts.isNotEmpty,
+                      child: const Icon(Icons.table_chart),
+                    ),
+                    label: 'Tabella',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: 'Impostazioni',
                   ),
                 ],
               ),
-            )
-          : IndexedStack(
-              index: _mobileTabIndex,
-              children: [
-                ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-                  children: [
-                    headerWidget,
-                    const SizedBox(height: 12),
-                    captureWidget,
-                    const SizedBox(height: 12),
-                    projectsBar,
-                  ],
-                ),
-                ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-                  children: [
-                    tableWidget,
-                    const SizedBox(height: 12),
-                    projectsBar,
-                  ],
-                ),
-                settingsWidget,
-              ],
-            ),
-      bottomNavigationBar: isWide
-          ? null
-          : NavigationBar(
-              selectedIndex: _mobileTabIndex,
-              onDestinationSelected: (idx) {
-                HapticFeedback.selectionClick();
-                setState(() => _mobileTabIndex = idx);
-              },
-              destinations: [
-                const NavigationDestination(
-                  icon: Icon(Icons.camera_alt_outlined),
-                  selectedIcon: Icon(Icons.camera_alt),
-                  label: 'Acquisizione',
-                ),
-                NavigationDestination(
-                  icon: Badge.count(
-                    count: pts.length,
-                    isLabelVisible: pts.isNotEmpty,
-                    child: const Icon(Icons.table_chart_outlined),
-                  ),
-                  selectedIcon: Badge.count(
-                    count: pts.length,
-                    isLabelVisible: pts.isNotEmpty,
-                    child: const Icon(Icons.table_chart),
-                  ),
-                  label: 'Tabella',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Impostazioni',
-                ),
-              ],
-            ),
+      ),
     );
   }
 }

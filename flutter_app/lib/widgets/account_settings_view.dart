@@ -49,7 +49,7 @@ class AccountSettingsView extends StatelessWidget {
     final signedIn = userId != null;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: [
         Card(
           child: Padding(
@@ -58,95 +58,88 @@ class AccountSettingsView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'ACCOUNT E SINCRONIZZAZIONE CLOUD',
-                  style: theme.textTheme.labelLarge,
+                  'Account & Cloud',
+                  style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 12),
                 if (signedIn) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.excelGreen.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppColors.excelGreen.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: AppColors.excelGreen,
-                          backgroundImage:
-                              (userPhotoUrl != null && userPhotoUrl!.isNotEmpty)
-                                  ? NetworkImage(userPhotoUrl!)
-                                  : null,
-                          child: (userPhotoUrl == null || userPhotoUrl!.isEmpty)
-                              ? Text(
-                                  (userDisplayName ?? userEmail ?? 'U')
-                                      .trim()
-                                      .substring(0, 1)
-                                      .toUpperCase(),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                userDisplayName?.trim().isNotEmpty == true
-                                    ? userDisplayName!
-                                    : (userEmail ?? 'Account Google'),
-                                style: theme.textTheme.titleSmall,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (userEmail != null) ...[
-                                const SizedBox(height: 2),
+                  Material(
+                    color: scheme.tertiaryContainer.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: AppColors.excelGreen,
+                            backgroundImage: (userPhotoUrl != null &&
+                                    userPhotoUrl!.isNotEmpty)
+                                ? NetworkImage(userPhotoUrl!)
+                                : null,
+                            child: (userPhotoUrl == null ||
+                                    userPhotoUrl!.isEmpty)
+                                ? Text(
+                                    (userDisplayName ?? userEmail ?? 'U')
+                                        .trim()
+                                        .substring(0, 1)
+                                        .toUpperCase(),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  userEmail!,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
+                                  userDisplayName?.trim().isNotEmpty == true
+                                      ? userDisplayName!
+                                      : (userEmail ?? 'Account Google'),
+                                  style: theme.textTheme.titleSmall,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ],
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Progetti e punti sincronizzati su cloud',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.excelGreen,
+                                if (userEmail != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    userEmail!,
+                                    style: theme.textTheme.bodySmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Progetti e punti sincronizzati su cloud',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.tertiary,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        const Icon(
-                          Icons.cloud_done_rounded,
-                          color: AppColors.excelGreen,
-                        ),
-                      ],
+                          Icon(
+                            Icons.cloud_done_rounded,
+                            color: scheme.tertiary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
-                    height: 46,
+                    height: 48,
                     child: OutlinedButton.icon(
                       onPressed: onSignOut,
                       icon: const Icon(Icons.logout, size: 18),
-                      label: const Text(
-                        'Disconnetti Account Google',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      label: const Text('Disconnetti Account Google'),
                     ),
                   ),
                 ] else ...[
@@ -172,11 +165,10 @@ class AccountSettingsView extends StatelessWidget {
                             )
                           : const Icon(Icons.login_rounded, size: 20),
                       label: Text(
-                        isAuthBusy ? 'Accesso in corso...' : 'Accedi con Google',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        isAuthBusy
+                            ? 'Accesso in corso...'
+                            : 'Accedi con Google',
+                        style: const TextStyle(fontSize: 15),
                       ),
                     ),
                   ),
@@ -187,7 +179,6 @@ class AccountSettingsView extends StatelessWidget {
                     'Cloud ID: $cloudProjectId',
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontFamily: AppTheme.fontMono,
-                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -195,7 +186,7 @@ class AccountSettingsView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -203,15 +194,13 @@ class AccountSettingsView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'ASPETTO E TEMA',
-                  style: theme.textTheme.labelLarge,
+                  'Aspetto & Tema',
+                  style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Automatico di default in base alle impostazioni del dispositivo (Chiaro / Scuro).',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<ThemePreference>(
@@ -243,7 +232,7 @@ class AccountSettingsView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Card(
           child: Column(
             children: [

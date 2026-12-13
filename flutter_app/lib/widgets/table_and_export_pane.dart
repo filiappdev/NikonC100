@@ -299,33 +299,33 @@ class TableAndExportPane extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.ios_share_rounded, size: 18, color: scheme.primary),
+                Icon(Icons.ios_share_rounded, size: 20, color: scheme.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'ESPORTA RILIEVO (${points.length} punti)',
-                    style: theme.textTheme.labelLarge,
+                    'Esporta rilievo (${points.length} punti)',
+                    style: theme.textTheme.titleMedium,
                   ),
                 ),
                 if (points.isNotEmpty && !isClosed)
                   TextButton.icon(
                     onPressed: () => _confirmClearAll(context),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.delete_sweep_outlined,
                       size: 18,
-                      color: AppColors.crosshairRed,
+                      color: scheme.error,
                     ),
-                    label: const Text(
+                    label: Text(
                       'Svuota',
                       style: TextStyle(
-                        color: AppColors.crosshairRed,
+                        color: scheme.error,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -374,16 +374,21 @@ class TableAndExportPane extends StatelessWidget {
               ],
             ),
             if (isExporting) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               const LinearProgressIndicator(),
             ],
             if (plan1ImgPath != null || plan2ImgPath != null) ...[
-              const SizedBox(height: 16),
+              const Divider(height: 28),
               Text(
-                'PLANIMETRIE ANNOTATE (Pin BLU = Stazioni · Pin ROSSO = Punti)',
-                style: theme.textTheme.labelMedium,
+                'Planimetrie annotate',
+                style: theme.textTheme.titleSmall,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 2),
+              Text(
+                'Pin blu: stazioni · Pin rosso: punti rilevati',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
               if (plan1ImgPath != null && File(plan1ImgPath!).existsSync())
                 _AnnotatedPlanPreviewCard(
                   title: 'Planimetria 1',
@@ -399,16 +404,16 @@ class TableAndExportPane extends StatelessWidget {
                 ),
               ],
             ],
-            const SizedBox(height: 16),
-            Text('TABELLA PUNTI RILIEVO', style: theme.textTheme.labelLarge),
-            const SizedBox(height: 8),
+            const Divider(height: 28),
+            Text('Tabella punti rilievo', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 10),
             if (points.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 20),
                 child: Column(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       child: Image.asset(
                         'assets/images/img_empty_survey.jpg',
                         height: 120,
@@ -424,9 +429,7 @@ class TableAndExportPane extends StatelessWidget {
                     Text(
                       'Acquisisci schermo Nikon C-100 o inserisci i dati manualmente.',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
                 ),
@@ -445,147 +448,130 @@ class TableAndExportPane extends StatelessWidget {
                   final zLabel =
                       pose != null ? formatQuotaLabel(pose.z) : 'Q: 0.000 m';
 
-                  return Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: scheme.outline.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
+                  final telemetryParts = <String>[
+                    if (pt.ha.trim().isNotEmpty) 'HA ${pt.ha.trim()}',
+                    if (pt.effectiveHd.isNotEmpty) 'HD ${pt.effectiveHd} m',
+                    if (pt.vd.trim().isNotEmpty) 'VD ${pt.vd.trim()} m',
+                    if (pt.prismHeight.trim().isNotEmpty)
+                      'HP ${pt.prismHeight.trim()} m',
+                  ];
+
+                  return Material(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
                                 code,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontMono,
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w800,
                                   color: scheme.primary,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${pt.fromPoint.isEmpty ? '?' : pt.fromPoint} → ${pt.toPoint.isEmpty ? '-' : pt.toPoint}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${pt.fromPoint.isEmpty ? '?' : pt.fromPoint} → ${pt.toPoint.isEmpty ? '-' : pt.toPoint}',
+                                  style: theme.textTheme.titleSmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
+                              Text(
+                                zLabel,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontMono,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.tertiary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (telemetryParts.isNotEmpty) ...[
+                            const SizedBox(height: 6),
                             Text(
-                              zLabel,
-                              style: const TextStyle(
+                              telemetryParts.join('  ·  '),
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontMono,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.excelGreen,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
                               ),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 4,
-                          children: [
-                            if (pt.ha.trim().isNotEmpty)
-                              _MonoChip(label: 'HA', val: pt.ha.trim()),
-                            if (pt.effectiveHd.isNotEmpty)
-                              _MonoChip(
-                                  label: 'HD', val: '${pt.effectiveHd} m'),
-                            if (pt.vd.trim().isNotEmpty)
-                              _MonoChip(label: 'VD', val: '${pt.vd.trim()} m'),
-                            if (pt.prismHeight.trim().isNotEmpty)
-                              _MonoChip(
-                                label: 'HP',
-                                val: '${pt.prismHeight.trim()} m',
-                              ),
-                          ],
-                        ),
-                        if (pt.notes.trim().isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            pt.notes.trim(),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                          if (pt.notes.trim().isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              pt.notes.trim(),
+                              style: theme.textTheme.bodySmall,
                             ),
+                          ],
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              if (pt.screenImgPath != null &&
+                                  File(pt.screenImgPath!).existsSync())
+                                _ThumbChip(
+                                  path: pt.screenImgPath!,
+                                  label: 'Schermo',
+                                ),
+                              if (pt.refAImgPath != null &&
+                                  File(pt.refAImgPath!).existsSync()) ...[
+                                const SizedBox(width: 8),
+                                _ThumbChip(
+                                  path: pt.refAImgPath!,
+                                  label: 'Rif. A',
+                                ),
+                              ],
+                              const Spacer(),
+                              if (!isClosed) ...[
+                                IconButton(
+                                  onPressed: () => onOpenPlanMarkerForPoint(pt),
+                                  icon: Icon(
+                                    Icons.location_on_outlined,
+                                    size: 19,
+                                    color: pt.planParams != null
+                                        ? AppColors.crosshairRed
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Pin Planimetria',
+                                ),
+                                IconButton(
+                                  onPressed: () =>
+                                      _openEditBottomSheet(context, pt, code),
+                                  icon: Icon(
+                                    Icons.edit_outlined,
+                                    size: 19,
+                                    color: scheme.primary,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Modifica punto',
+                                ),
+                                IconButton(
+                                  onPressed: () =>
+                                      _confirmDeletePoint(context, pt, code),
+                                  icon: Icon(
+                                    Icons.delete_outline,
+                                    size: 19,
+                                    color: scheme.error,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Elimina punto',
+                                ),
+                              ],
+                            ],
                           ),
                         ],
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            if (pt.screenImgPath != null &&
-                                File(pt.screenImgPath!).existsSync())
-                              _ThumbChip(
-                                path: pt.screenImgPath!,
-                                label: 'Schermo',
-                              ),
-                            if (pt.refAImgPath != null &&
-                                File(pt.refAImgPath!).existsSync()) ...[
-                              const SizedBox(width: 6),
-                              _ThumbChip(
-                                path: pt.refAImgPath!,
-                                label: 'Rif. A',
-                              ),
-                            ],
-                            const Spacer(),
-                            if (!isClosed) ...[
-                              IconButton(
-                                onPressed: () => onOpenPlanMarkerForPoint(pt),
-                                icon: Icon(
-                                  Icons.location_on_outlined,
-                                  size: 19,
-                                  color: pt.planParams != null
-                                      ? AppColors.crosshairRed
-                                      : scheme.onSurfaceVariant,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                tooltip: 'Pin Planimetria',
-                              ),
-                              IconButton(
-                                onPressed: () =>
-                                    _openEditBottomSheet(context, pt, code),
-                                icon: Icon(
-                                  Icons.edit_outlined,
-                                  size: 19,
-                                  color: scheme.primary,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                tooltip: 'Modifica punto',
-                              ),
-                              IconButton(
-                                onPressed: () =>
-                                    _confirmDeletePoint(context, pt, code),
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 19,
-                                  color: AppColors.crosshairRed,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                tooltip: 'Elimina punto',
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -615,7 +601,7 @@ class _ExportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 46,
+      height: 48,
       child: FilledButton.icon(
         onPressed: enabled
             ? () {
@@ -627,41 +613,14 @@ class _ExportButton extends StatelessWidget {
           backgroundColor: color,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
         icon: Icon(icon, size: 18),
         label: Text(
           label,
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-        ),
-      ),
-    );
-  }
-}
-
-class _MonoChip extends StatelessWidget {
-  const _MonoChip({required this.label, required this.val});
-  final String label;
-  final String val;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
-      ),
-      child: Text(
-        '$label: $val',
-        style: const TextStyle(
-          fontFamily: AppTheme.fontMono,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
       ),
     );
@@ -675,39 +634,37 @@ class _ThumbChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (_) => PhotoPreviewDialog(imagePath: path, title: label),
-      ),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.35),
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => PhotoPreviewDialog(imagePath: path, title: label),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: Image.file(
-                File(path),
-                width: 24,
-                height: 24,
-                fit: BoxFit.cover,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.file(
+                  File(path),
+                  width: 24,
+                  height: 24,
+                  fit: BoxFit.cover,
+                ),
               ),
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(width: 3),
-          ],
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
     );

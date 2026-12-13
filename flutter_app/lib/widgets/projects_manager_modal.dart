@@ -82,16 +82,15 @@ class ProjectsManagerModal extends StatelessWidget {
             child: Row(
               children: [
                 Icon(Icons.folder_special_outlined, color: scheme.primary),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Archivio Cantieri e Progetti',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                      Text(
+                        'Archivio Cantieri',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       Text(
@@ -103,7 +102,7 @@ class ProjectsManagerModal extends StatelessWidget {
                     ],
                   ),
                 ),
-                FilledButton.icon(
+                FilledButton.tonalIcon(
                   onPressed: () {
                     Navigator.of(context).pop();
                     onCreateNewProject();
@@ -121,7 +120,9 @@ class ProjectsManagerModal extends StatelessWidget {
                     padding: const EdgeInsets.all(28),
                     child: Text(
                       'Nessun progetto salvato.',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   )
                 : ListView.separated(
@@ -138,141 +139,119 @@ class ProjectsManagerModal extends StatelessWidget {
                           ? 'Cantiere senza nome'
                           : proj.projectTitle.trim();
 
-                      return Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? scheme.primaryContainer.withValues(alpha: 0.25)
-                              : scheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isActive
-                                ? scheme.primary
-                                : scheme.outline.withValues(alpha: 0.35),
-                            width: isActive ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
+                      return Material(
+                        color: isActive
+                            ? scheme.primaryContainer.withValues(alpha: 0.38)
+                            : scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(18),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: (isClosed
-                                            ? AppColors.crosshairRed
-                                            : AppColors.excelGreen)
-                                        .withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    isClosed ? 'CHIUSO' : 'ATTIVO',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    [
+                                      if (isActive) 'In uso',
+                                      isClosed ? 'Chiuso' : 'Attivo',
+                                    ].join(' · '),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                       color: isClosed
                                           ? AppColors.crosshairRed
-                                          : AppColors.excelGreen,
-                                    ),
-                                  ),
-                                ),
-                                if (isActive) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: scheme.primaryContainer,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      'IN USO',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                        color: scheme.primary,
-                                      ),
+                                          : (isActive
+                                              ? scheme.primary
+                                              : AppColors.excelGreen),
                                     ),
                                   ),
                                 ],
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${_formatDateLabel(proj.surveyDateTime, proj.updatedAtMillis)} · ${proj.stations.length} stazioni · $ptsCount punti',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontFamily: AppTheme.fontMono,
-                                color: scheme.onSurfaceVariant,
                               ),
-                            ),
-                            if (proj.startCoordinates.trim().isNotEmpty) ...[
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 6),
                               Text(
-                                'GPS: ${proj.startCoordinates}',
-                                style: TextStyle(
-                                  fontSize: 11,
+                                '${_formatDateLabel(proj.surveyDateTime, proj.updatedAtMillis)} · ${proj.stations.length} stazioni · $ptsCount punti',
+                                style: theme.textTheme.bodySmall?.copyWith(
                                   fontFamily: AppTheme.fontMono,
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                            ],
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    onPressed: () {
-                                      onSelectProject(proj.id, true);
-                                      Navigator.of(context).pop();
-                                    },
-                                    icon: Icon(
-                                      isClosed
-                                          ? Icons.lock_open_rounded
-                                          : Icons.edit_outlined,
-                                      size: 16,
-                                    ),
-                                    label: Text(
-                                      isClosed
-                                          ? 'Riapri e Modifica'
-                                          : (isActive ? 'In uso' : 'Apri'),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                              if (proj.startCoordinates.trim().isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'GPS: ${proj.startCoordinates}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 11,
+                                    fontFamily: AppTheme.fontMono,
+                                    color: scheme.onSurfaceVariant,
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  onPressed: () =>
-                                      _confirmDelete(context, proj),
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: AppColors.crosshairRed,
-                                  ),
-                                  tooltip: 'Elimina progetto',
                                 ),
                               ],
-                            ),
-                          ],
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: isActive
+                                        ? FilledButton.tonalIcon(
+                                            onPressed: () {
+                                              onSelectProject(proj.id, true);
+                                              Navigator.of(context).pop();
+                                            },
+                                            icon: Icon(
+                                              isClosed
+                                                  ? Icons.lock_open_rounded
+                                                  : Icons.check_circle_outline,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              isClosed
+                                                  ? 'Riapri e modifica'
+                                                  : 'Progetto aperto',
+                                            ),
+                                          )
+                                        : FilledButton.icon(
+                                            onPressed: () {
+                                              onSelectProject(proj.id, true);
+                                              Navigator.of(context).pop();
+                                            },
+                                            icon: Icon(
+                                              isClosed
+                                                  ? Icons.lock_open_rounded
+                                                  : Icons.edit_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              isClosed
+                                                  ? 'Riapri e modifica'
+                                                  : 'Apri',
+                                            ),
+                                          ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton(
+                                    onPressed: () =>
+                                        _confirmDelete(context, proj),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: AppColors.crosshairRed,
+                                    ),
+                                    tooltip: 'Elimina progetto',
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     },
