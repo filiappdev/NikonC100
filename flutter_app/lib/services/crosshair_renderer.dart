@@ -293,6 +293,59 @@ void _drawMapPinShape(
   );
 }
 
+void _drawElevationSymbol(
+  Canvas canvas,
+  double x,
+  double y,
+  double size,
+  Color color,
+) {
+  final w = size * 1.1;
+  final triH = size * 0.82;
+  final cx = x + w / 2.0;
+  final apexY = y + triH;
+  final datumY = y + size * 0.92;
+
+  final triPath = Path()
+    ..moveTo(x, y)
+    ..lineTo(x + w, y)
+    ..lineTo(cx, apexY)
+    ..close();
+
+  canvas.drawPath(
+    triPath,
+    Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill,
+  );
+
+  final halfPath = Path()
+    ..moveTo(x, y)
+    ..lineTo(cx, y)
+    ..lineTo(cx, apexY)
+    ..close();
+
+  canvas.drawPath(
+    halfPath,
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.fill,
+  );
+
+  final strokePaint = Paint()
+    ..color = color
+    ..strokeWidth = math.max(1.1, size * 0.11)
+    ..strokeJoin = StrokeJoin.round
+    ..style = PaintingStyle.stroke;
+
+  canvas.drawPath(triPath, strokePaint);
+  canvas.drawLine(
+    Offset(x - w * 0.1, datumY),
+    Offset(x + w * 1.1, datumY),
+    strokePaint,
+  );
+}
+
 void drawPlanMarkerOnCanvas(
   Canvas canvas,
   Size size,
@@ -333,14 +386,20 @@ void drawPlanMarkerOnCanvas(
   final cleanSub = subLabel.trim();
   if (cleanLabel.isNotEmpty || cleanSub.isNotEmpty) {
     final double fontSize = (minSide * 0.023).clamp(11.0, 30.0).toDouble();
-    final double subFontSize = math.max(9.0, fontSize * 0.82);
-    final double padX = math.max(6.0, fontSize * 0.42);
-    final double padY = math.max(3.0, fontSize * 0.24);
+    final double subFontSize = math.max(9.0, fontSize * 0.84);
+    final double padX = math.max(6.0, fontSize * 0.45);
+    final double padY = math.max(3.0, fontSize * 0.28);
     final double lineGap =
         (cleanLabel.isNotEmpty && cleanSub.isNotEmpty)
-            ? math.max(2.0, fontSize * 0.16)
+            ? math.max(3.0, fontSize * 0.2)
             : 0.0;
-    final double maxTextW = math.max(70.0, w * 0.42);
+    final double maxTextW = math.max(80.0, w * 0.44);
+
+    final double elevIconSize =
+        cleanSub.isNotEmpty ? math.max(8.0, subFontSize * 0.95) : 0.0;
+    final double elevIconW = cleanSub.isNotEmpty ? elevIconSize * 1.15 : 0.0;
+    final double elevGap =
+        cleanSub.isNotEmpty ? math.max(4.0, subFontSize * 0.35) : 0.0;
 
     TextPainter? mainTp;
     if (cleanLabel.isNotEmpty) {
@@ -368,31 +427,37 @@ void drawPlanMarkerOnCanvas(
             fontSize: subFontSize,
             fontWeight: FontWeight.w600,
             fontFamily: 'JetBrainsMono',
-            color: const Color(0xFF334155),
+            color: const Color(0xFF1E293B),
           ),
         ),
         maxLines: 1,
         ellipsis: '…',
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: maxTextW);
+      )..layout(maxWidth: math.max(40.0, maxTextW - elevIconW - elevGap));
     }
 
-    final textW = math.max(mainTp?.width ?? 0.0, subTp?.width ?? 0.0);
+    final double subRowWidth =
+        cleanSub.isNotEmpty ? elevIconW + elevGap + (subTp?.width ?? 0.0) : 0.0;
+    final textW = math.max(mainTp?.width ?? 0.0, subRowWidth);
     final contentH = (mainTp?.height ?? 0.0) +
         lineGap +
         (subTp?.height ?? 0.0);
     final boxW = textW + padX * 2;
     final boxH = contentH + padY * 2;
-    final gap = math.max(6.0, pinHeight * 0.42);
 
-    var boxX = cx + gap;
-    if (boxX + boxW > w - 4) {
-      boxX = cx - gap - boxW;
-    }
-    boxX = boxX.clamp(4.0, math.max(4.0, w - boxW - 4.0)).toDouble();
-    final double boxY = (cy - pinHeight * 0.65 - boxH / 2.0)
-        .clamp(4.0, math.max(4.0, h - boxH - 4.0))
+    final double radiusPin = pinHeight * 0.42;
+    final double bottomExtent = radiusPin * 0.45;
+    final double topExtent = radiusPin * 2.45;
+    final double gap = math.max(5.0, pinHeight * 0.18);
+
+    final double boxX = (cx - boxW / 2.0)
+        .clamp(4.0, math.max(4.0, w - boxW - 4.0))
         .toDouble();
+    var boxY = cy + bottomExtent + gap;
+    if (boxY + boxH > h - 4.0) {
+      boxY = cy - topExtent - gap - boxH;
+    }
+    boxY = boxY.clamp(4.0, math.max(4.0, h - boxH - 4.0)).toDouble();
 
     final radius = Radius.circular(math.max(4.0, fontSize * 0.3));
     final rrect = RRect.fromRectAndRadius(
@@ -416,11 +481,21 @@ void drawPlanMarkerOnCanvas(
 
     var cursorY = boxY + padY;
     if (mainTp != null) {
-      mainTp.paint(canvas, Offset(boxX + padX, cursorY));
+      final labelX = boxX + (boxW - mainTp.width) / 2.0;
+      mainTp.paint(canvas, Offset(labelX, cursorY));
       cursorY += mainTp.height + lineGap;
     }
     if (subTp != null) {
-      subTp.paint(canvas, Offset(boxX + padX, cursorY));
+      final subStartX = boxX + (boxW - subRowWidth) / 2.0;
+      final iconTopY = cursorY + math.max(0.0, (subTp.height - elevIconSize) / 2.0);
+      _drawElevationSymbol(
+        canvas,
+        subStartX,
+        iconTopY,
+        elevIconSize,
+        const Color(0xFF334155),
+      );
+      subTp.paint(canvas, Offset(subStartX + elevIconW + elevGap, cursorY));
     }
   }
 

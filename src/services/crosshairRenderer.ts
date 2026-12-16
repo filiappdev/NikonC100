@@ -257,6 +257,57 @@ function drawQuarterShadedTarget(
   ctx.restore();
 }
 
+function drawElevationSymbol(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+): void {
+  const w = size * 1.1;
+  const triH = size * 0.82;
+  const cx = x + w / 2;
+  const apexY = y + triH;
+  const datumY = y + size * 0.92;
+
+  ctx.save();
+  // White fill for whole inverted triangle
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(cx, apexY);
+  ctx.closePath();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+
+  // Left half shaded solid (classic CAD/survey elevation benchmark symbol)
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(cx, y);
+  ctx.lineTo(cx, apexY);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // Triangle outline
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(cx, apexY);
+  ctx.closePath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.1, size * 0.11);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Horizontal elevation datum bar at apex
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.1, datumY);
+  ctx.lineTo(x + w * 1.1, datumY);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawPlanMarkerOverlay(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -291,32 +342,44 @@ export function drawPlanMarkerOverlay(
   const cleanSub = options?.subLabel?.trim() ?? '';
   if (cleanLabel || cleanSub) {
     const fontSize = Math.max(11, Math.min(30, Math.round(minSide * 0.023)));
-    const subFontSize = Math.max(9, Math.round(fontSize * 0.82));
-    const padX = Math.max(6, Math.round(fontSize * 0.42));
-    const padY = Math.max(3, Math.round(fontSize * 0.24));
-    const lineGap = cleanLabel && cleanSub ? Math.max(2, Math.round(fontSize * 0.16)) : 0;
-    const maxTextW = Math.max(70, w * 0.42);
+    const subFontSize = Math.max(9, Math.round(fontSize * 0.84));
+    const padX = Math.max(6, Math.round(fontSize * 0.45));
+    const padY = Math.max(3, Math.round(fontSize * 0.28));
+    const lineGap = cleanLabel && cleanSub ? Math.max(3, Math.round(fontSize * 0.2)) : 0;
+    const maxTextW = Math.max(80, w * 0.44);
+
+    const elevIconSize = cleanSub ? Math.max(8, Math.round(subFontSize * 0.95)) : 0;
+    const elevIconW = cleanSub ? elevIconSize * 1.15 : 0;
+    const elevGap = cleanSub ? Math.max(4, Math.round(subFontSize * 0.35)) : 0;
 
     ctx.font = `700 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     const mainWidth = cleanLabel ? Math.min(maxTextW, ctx.measureText(cleanLabel).width) : 0;
 
     ctx.font = `600 ${subFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    const subWidth = cleanSub ? Math.min(maxTextW, ctx.measureText(cleanSub).width) : 0;
+    const subTextMaxW = Math.max(40, maxTextW - elevIconW - elevGap);
+    const subTextWidth = cleanSub
+      ? Math.min(subTextMaxW, ctx.measureText(cleanSub).width)
+      : 0;
+    const subRowWidth = cleanSub ? elevIconW + elevGap + subTextWidth : 0;
 
-    const textW = Math.max(mainWidth, subWidth);
+    const textW = Math.max(mainWidth, subRowWidth);
     const boxW = textW + padX * 2;
     const contentH =
       (cleanLabel ? fontSize : 0) + lineGap + (cleanSub ? subFontSize : 0);
     const boxH = contentH + padY * 2;
 
-    const gap = Math.max(6, symbolSize * 0.42);
-    let boxX = cx + gap;
-    if (boxX + boxW > w - 4) {
-      boxX = cx - gap - boxW;
-    }
+    // Position caption centered horizontally UNDER the pin/target
+    const bottomExtent = isBlue ? 0 : symbolSize * 0.78;
+    const topExtent = isBlue ? symbolSize : symbolSize * 0.78;
+    const gap = Math.max(5, symbolSize * 0.18);
+
+    let boxX = cx - boxW / 2;
     boxX = Math.max(4, Math.min(w - boxW - 4, boxX));
 
-    let boxY = cy - symbolSize * 0.65 - boxH / 2;
+    let boxY = cy + bottomExtent + gap;
+    if (boxY + boxH > h - 4) {
+      boxY = cy - topExtent - gap - boxH;
+    }
     boxY = Math.max(4, Math.min(h - boxH - 4, boxY));
 
     const radius = Math.max(4, Math.round(fontSize * 0.3));
@@ -336,13 +399,17 @@ export function drawPlanMarkerOverlay(
     if (cleanLabel) {
       ctx.font = `700 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
       ctx.fillStyle = textHex;
-      ctx.fillText(cleanLabel, boxX + padX, textCursorY, maxTextW);
+      const labelDrawX = boxX + (boxW - mainWidth) / 2;
+      ctx.fillText(cleanLabel, labelDrawX, textCursorY, maxTextW);
       textCursorY += fontSize + lineGap;
     }
     if (cleanSub) {
+      const subStartX = boxX + (boxW - subRowWidth) / 2;
+      const iconTopY = textCursorY + Math.max(0, (subFontSize - elevIconSize) / 2);
+      drawElevationSymbol(ctx, subStartX, iconTopY, elevIconSize, '#334155');
       ctx.font = `600 ${subFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.fillStyle = '#334155';
-      ctx.fillText(cleanSub, boxX + padX, textCursorY, maxTextW);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillText(cleanSub, subStartX + elevIconW + elevGap, textCursorY, subTextMaxW);
     }
   }
 

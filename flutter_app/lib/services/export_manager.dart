@@ -115,15 +115,15 @@ class ExportManager {
       for (var i = 0; i < points.length; i++) {
         final pt = points[i];
         if (pt.planIndex == planNumber && pt.planParams != null) {
-          final pose = i < geometry.points.length ? geometry.points[i] : null;
           final label = pt.toPoint.trim().isNotEmpty
               ? pt.toPoint.trim()
               : _formatCode(i);
+          final vdVal = pt.vd.trim();
           markers.add(
             PlanCompositeMarker(
               params: pt.planParams!,
               label: label,
-              subLabel: formatQuotaLabel(pose?.z ?? 0.0),
+              subLabel: vdVal.isNotEmpty ? 'VD $vdVal m' : '',
               color: PlanMarkerColor.red,
             ),
           );

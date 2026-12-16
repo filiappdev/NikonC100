@@ -86,7 +86,11 @@ export function PlanPointModal({
         height,
         marker.params,
         marker.label || marker.code,
-        { isSecondary: true, color: marker.color ?? 'red' },
+        {
+          isSecondary: true,
+          color: marker.color ?? 'red',
+          subLabel: marker.subLabel,
+        },
       );
     });
 
@@ -97,7 +101,7 @@ export function PlanPointModal({
       height,
       params,
       target.labelText.trim() || (isBlue ? 'Stazione' : 'Punto'),
-      { color: isBlue ? 'blue' : 'red' },
+      { color: isBlue ? 'blue' : 'red', subLabel: target.subLabel },
     );
   }, [params, target, isBlue]);
 
@@ -154,7 +158,7 @@ export function PlanPointModal({
             <p className="truncate text-xs text-[#D6D3D1]">
               {isBlue
                 ? `Pin BLU stazione: "${target.labelText.trim() || 'Stazione'}"`
-                : `Pin ROSSO punto: "${target.labelText.trim() || 'Punto'}"`}
+                : `Pin ROSSO punto: "${target.labelText.trim() || 'Punto'}"${target.subLabel ? ` · ▽ ${target.subLabel}` : ''}`}
             </p>
           </div>
         </div>

@@ -973,6 +973,7 @@ export function App() {
       .map((entry) => ({
         code: entry.code,
         label: entry.pt.toPoint.trim() || entry.code,
+        subLabel: entry.pt.vd.trim() ? `VD ${entry.pt.vd.trim()} m` : '',
         params: entry.pt.planParams!,
         color: 'red' as const,
       }));
@@ -1022,10 +1023,12 @@ export function App() {
       notifyMessage(`Carica prima Planimetria ${planIdx} in alto ad inizio lavoro.`);
       return;
     }
+    const vdVal = draft.vd.trim();
     setPlanEditTarget({
       planIndex: planIdx,
       planImgPath: planImg,
       labelText: draft.toPoint.trim() || `P${String(points.length + 1).padStart(2, '0')}`,
+      subLabel: vdVal ? `VD ${vdVal} m` : 'VD -',
       initialParams: draft.planParams,
       existingMarkers: getExistingMarkersForPlan(planIdx),
       markerColor: 'red',
@@ -1045,10 +1048,12 @@ export function App() {
     }
     const idx = points.findIndex((p) => p.id === pt.id);
     const fallbackCode = `P${String(Math.max(1, idx + 1)).padStart(2, '0')}`;
+    const vdVal = pt.vd.trim();
     setPlanEditTarget({
       planIndex: pt.planIndex,
       planImgPath: planImg,
       labelText: pt.toPoint.trim() || fallbackCode,
+      subLabel: vdVal ? `VD ${vdVal} m` : 'VD -',
       initialParams: pt.planParams,
       existingMarkers: getExistingMarkersForPlan(pt.planIndex, pt.id),
       existingPointId: pt.id,

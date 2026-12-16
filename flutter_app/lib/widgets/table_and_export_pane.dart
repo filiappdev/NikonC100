@@ -268,13 +268,13 @@ class TableAndExportPane extends StatelessWidget {
       final pt = points[i];
       if (pt.planIndex == planIdx && pt.planParams != null) {
         final code = 'P${(i + 1).toString().padLeft(2, '0')}';
-        final z = i < geometry.points.length ? geometry.points[i].z : 0.0;
+        final vdVal = pt.vd.trim();
         list.add(
           PlanExistingMarker(
             id: pt.id,
             code: code,
             label: pt.toPoint.trim().isNotEmpty ? pt.toPoint.trim() : code,
-            subLabel: formatQuotaLabel(z),
+            subLabel: vdVal.isNotEmpty ? 'VD $vdVal m' : '',
             params: pt.planParams!,
             color: PlanMarkerColor.red,
           ),

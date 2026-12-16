@@ -658,13 +658,13 @@ class SurveyViewModel extends ChangeNotifier {
       if (pt.id == excludePointId) continue;
       if (pt.planIndex == planIndex && pt.planParams != null) {
         final code = 'P${(idx + 1).toString().padLeft(2, '0')}';
-        final z = idx < geom.points.length ? geom.points[idx].z : 0.0;
+        final vdVal = pt.vd.trim();
         list.add(
           PlanExistingMarker(
             id: pt.id,
             code: code,
             label: pt.toPoint.trim().isNotEmpty ? pt.toPoint.trim() : code,
-            subLabel: formatQuotaLabel(z),
+            subLabel: vdVal.isNotEmpty ? 'VD $vdVal m' : '',
             params: pt.planParams!,
             color: PlanMarkerColor.red,
           ),
@@ -685,7 +685,7 @@ class SurveyViewModel extends ChangeNotifier {
       planIndex: _draft.planIndex,
       planImgPath: planImg,
       labelText: _draft.toPoint.trim().isNotEmpty ? _draft.toPoint.trim() : 'Punto',
-      subLabel: _draft.vd.trim().isNotEmpty ? 'VD: ${_draft.vd.trim()} m' : '',
+      subLabel: _draft.vd.trim().isNotEmpty ? 'VD ${_draft.vd.trim()} m' : 'VD -',
       initialParams: _draft.planParams,
       existingMarkers: _existingMarkersForPlan(_draft.planIndex),
       markerColor: PlanMarkerColor.red,
@@ -706,16 +706,15 @@ class SurveyViewModel extends ChangeNotifier {
       );
       return;
     }
-    final geom = geometry;
     final idx = points.indexWhere((p) => p.id == point.id);
-    final z = (idx >= 0 && idx < geom.points.length) ? geom.points[idx].z : 0.0;
+    final vdVal = point.vd.trim();
     _planTarget = PlanEditTarget(
       planIndex: point.planIndex,
       planImgPath: planImg,
       labelText: point.toPoint.trim().isNotEmpty
           ? point.toPoint.trim()
           : 'P${(idx + 1).toString().padLeft(2, '0')}',
-      subLabel: formatQuotaLabel(z),
+      subLabel: vdVal.isNotEmpty ? 'VD $vdVal m' : 'VD -',
       initialParams: point.planParams,
       existingMarkers: _existingMarkersForPlan(
         point.planIndex,

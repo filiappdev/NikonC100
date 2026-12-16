@@ -104,6 +104,7 @@ export interface CrosshairEditTarget {
 export interface PlanExistingMarker {
   code: string;
   label: string;
+  subLabel?: string;
   params: CrosshairParams;
   color?: 'red' | 'blue';
 }
@@ -112,6 +113,7 @@ export interface PlanEditTarget {
   planIndex: PlanIndex;
   planImgPath: string;
   labelText: string;
+  subLabel?: string;
   initialParams: CrosshairParams | null;
   existingMarkers: PlanExistingMarker[];
   existingPointId?: number;
