@@ -1,4 +1,4 @@
-import { createWorker, Worker } from 'tesseract.js';
+import type { Worker } from 'tesseract.js';
 import { DistoModel } from '../types/survey';
 import { loadImage } from './imageUtils';
 
@@ -13,6 +13,7 @@ let workerPromise: Promise<Worker> | null = null;
 async function getOcrWorker(): Promise<Worker> {
   if (!workerPromise) {
     workerPromise = (async () => {
+      const { createWorker } = await import('tesseract.js');
       const worker = await createWorker('eng');
       await worker.setParameters({
         // Exclude 'e'/'E' so small monospace '0' digits are never misread as 'e'

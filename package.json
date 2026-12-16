@@ -10,10 +10,10 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000"
   },
   "dependencies": {
-    "@capacitor/android": "7.4.3",
+    "@capacitor/android": "7.6.11",
     "@capacitor/app": "^7.0.0",
-    "@capacitor/cli": "7.4.3",
-    "@capacitor/core": "7.4.3",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/core": "7.6.11",
     "firebase": "^13.4.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.475.0",
