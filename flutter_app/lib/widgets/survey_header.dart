@@ -304,23 +304,32 @@ class _SurveyHeaderState extends State<SurveyHeader> {
                   'Sorgente foto',
                   style: theme.textTheme.titleSmall,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: SegmentedButton<PhotoSource>(
                     style: SegmentedButton.styleFrom(
                       visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(
                         value: PhotoSource.camera,
                         icon: Icon(Icons.camera_alt_outlined, size: 16),
-                        label: Text('Fotocamera'),
+                        label: Text(
+                          'Camera',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
                       ),
                       ButtonSegment(
                         value: PhotoSource.gallery,
                         icon: Icon(Icons.photo_library_outlined, size: 16),
-                        label: Text('Galleria'),
+                        label: Text(
+                          'Galleria',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
                       ),
                     ],
                     selected: {widget.photoSource},

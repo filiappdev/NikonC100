@@ -204,6 +204,68 @@ jobs:
             echo "- **SHA-256**: \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+          SHA1_PLAIN=$(echo "$SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          export SHA1 SHA256 SHA1_PLAIN
+          python3 - <<'PY'
+          import json, os
+
+          gs_path = "flutter_app/android/app/google-services.json"
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+          sha1 = os.environ.get("SHA1", "")
+          sha1_plain = os.environ.get("SHA1_PLAIN", "")
+          pkg = "com.filiappdev.app.rilievonic100.android"
+
+          lines = ["", "### Verifica Google Sign-In Android"]
+          if not os.path.exists(gs_path):
+              msg = (
+                  "google-services.json ASSENTE: imposta il secret GitHub "
+                  "GOOGLE_SERVICES_JSON_BASE64 dopo aver aggiunto SHA-1 "
+                  f"({sha1}) su Firebase (rilievo-nc100-app) per {pkg}."
+              )
+              print(f"::warning::{msg}")
+              lines.append(f"- **Stato**: MANCANTE (`GOOGLE_SERVICES_JSON_BASE64` assente o non valido per `{pkg}`)")
+          else:
+              with open(gs_path, "r", encoding="utf-8") as f:
+                  gs = json.load(f)
+              clients = gs.get("client") or []
+              matched = [
+                  c for c in clients
+                  if ((c.get("client_info") or {}).get("android_client_info") or {}).get("package_name") == pkg
+              ]
+              hashes = []
+              has_web = False
+              for c in matched:
+                  for oc in (c.get("oauth_client") or []):
+                      if oc.get("client_type") == 1:
+                          h = ((oc.get("android_info") or {}).get("certificate_hash") or "").lower()
+                          if h:
+                              hashes.append(h)
+                      if oc.get("client_type") == 3 and oc.get("client_id"):
+                          has_web = True
+                  other = ((c.get("services") or {}).get("appinvite_service") or {}).get("other_platform_oauth_client") or []
+                  for oc in other:
+                      if oc.get("client_type") == 3 and oc.get("client_id"):
+                          has_web = True
+              sha_ok = sha1_plain in hashes
+              if not sha_ok or not has_web:
+                  msg = (
+                      f"google-services.json non allineato: SHA1_match={sha_ok} "
+                      f"(trovati={hashes}, atteso={sha1_plain}), web_client={has_web}. "
+                      f"Aggiungi SHA-1 ({sha1}) su Firebase rilievo-nc100-app per {pkg} "
+                      "e rigenera GOOGLE_SERVICES_JSON_BASE64."
+                  )
+                  print(f"::warning::{msg}")
+              else:
+                  print(f"Google Sign-In OK: google-services.json contiene SHA-1 {sha1_plain} e Web OAuth Client ID.")
+              lines.append(f"- **google-services.json presente**: Sì")
+              lines.append(f"- **SHA-1 keystore presente in google-services.json**: {'Sì' if sha_ok else 'NO (da aggiungere su Firebase!)'}")
+              lines.append(f"- **Web OAuth Client ID (client_type 3)**: {'Sì' if has_web else 'NO'}")
+
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write("\n".join(lines) + "\n")
+          PY
+
       - name: Compute Incremental Timestamp Version & Build Flutter Release APK
         working-directory: flutter_app
         shell: bash

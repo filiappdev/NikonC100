@@ -154,7 +154,6 @@ function drawMapPinShape(
   ctx.shadowBlur = Math.max(2, pinHeight * 0.14);
   ctx.shadowOffsetY = Math.max(1, pinHeight * 0.06);
 
-  // Teardrop pin whose tip lands accurately on (cx, cy)
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.bezierCurveTo(
@@ -184,13 +183,11 @@ function drawMapPinShape(
   ctx.strokeStyle = '#FFFFFF';
   ctx.stroke();
 
-  // Inner dot in pin head
   ctx.beginPath();
   ctx.arc(cx, headY, r * 0.38, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  // Subtle pinpoint anchor dot right at exact (cx, cy)
   ctx.beginPath();
   ctx.arc(cx, cy, Math.max(1.8, pinHeight * 0.075), 0, Math.PI * 2);
   ctx.fillStyle = strokeHex;
@@ -198,6 +195,65 @@ function drawMapPinShape(
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = Math.max(1, pinHeight * 0.04);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawQuarterShadedTarget(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  primaryColor: string,
+): void {
+  ctx.save();
+  const radius = size * 0.42;
+
+  // Outer circle background (white)
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = Math.max(2, size * 0.05);
+  ctx.stroke();
+
+  // Quadrants: top-right and bottom-left shaded with primaryColor (red)
+  ctx.fillStyle = primaryColor;
+  
+  // Top-right quadrant
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, radius, -Math.PI / 2, 0, false);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottom-left quadrant
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, radius, Math.PI / 2, Math.PI, false);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crosshairs extending out
+  const armLength = size * 0.78;
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = Math.max(2, size * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - armLength);
+  ctx.lineTo(cx, cy + armLength);
+  ctx.moveTo(cx - armLength, cy);
+  ctx.lineTo(cx + armLength, cy);
+  ctx.stroke();
+
+  // Center dot
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.16, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = Math.max(1.5, size * 0.03);
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -223,9 +279,13 @@ export function drawPlanMarkerOverlay(
   const cx = (w * params.xPct) / 100;
   const cy = (h * params.yPct) / 100;
   const minSide = Math.min(w, h);
-  const pinHeight = Math.max(18, Math.min(84, minSide * 0.075 * params.scale));
+  const symbolSize = Math.max(22, Math.min(90, minSide * 0.08 * params.scale));
 
-  drawMapPinShape(ctx, cx, cy, pinHeight, fillHex, textHex);
+  if (isBlue) {
+    drawMapPinShape(ctx, cx, cy, symbolSize, fillHex, textHex);
+  } else {
+    drawQuarterShadedTarget(ctx, cx, cy, symbolSize, fillHex);
+  }
 
   const cleanLabel = labelText.trim();
   const cleanSub = options?.subLabel?.trim() ?? '';
@@ -249,14 +309,14 @@ export function drawPlanMarkerOverlay(
       (cleanLabel ? fontSize : 0) + lineGap + (cleanSub ? subFontSize : 0);
     const boxH = contentH + padY * 2;
 
-    const gap = Math.max(6, pinHeight * 0.42);
+    const gap = Math.max(6, symbolSize * 0.42);
     let boxX = cx + gap;
     if (boxX + boxW > w - 4) {
       boxX = cx - gap - boxW;
     }
     boxX = Math.max(4, Math.min(w - boxW - 4, boxX));
 
-    let boxY = cy - pinHeight * 0.65 - boxH / 2;
+    let boxY = cy - symbolSize * 0.65 - boxH / 2;
     boxY = Math.max(4, Math.min(h - boxH - 4, boxY));
 
     const radius = Math.max(4, Math.round(fontSize * 0.3));

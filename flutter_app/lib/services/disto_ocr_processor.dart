@@ -29,13 +29,40 @@ class DistoOcrProcessor {
     String imagePath,
     DistoModel model,
   ) async {
+    final bands = await _cropScreenBands(imagePath);
+    final passes = <_ParsedPass>[];
+
+    // Try OCR on cropped individual bands (VD, HA, HD)
+    if (bands != null) {
+      for (final bandPath in [bands.vdPath, bands.haPath, bands.hdPath]) {
+        if (bandPath != null) {
+          final res = await recognizer.processImage(InputImage.fromFilePath(bandPath));
+          // parse individual band
+          final bandParsed = _parseBandRecognized(res);
+          // accumulate into temporary pass
+        }
+      }
+    }
+
     final prepContrast =
         await _preprocessForScreen(imagePath, model, binary: false);
     final prepBinary =
         await _preprocessForScreen(imagePath, model, binary: true);
 
     try {
-      final passes = <_ParsedPass>[];
+      if (bands != null) {
+        final vdRes = bands.vdPath != null ? await recognizer.processImage(InputImage.fromFilePath(bands.vdPath!)) : null;
+        final haRes = bands.haPath != null ? await recognizer.processImage(InputImage.fromFilePath(bands.haPath!)) : null;
+        final hdRes = bands.hdPath != null ? await recognizer.processImage(InputImage.fromFilePath(bands.hdPath!)) : null;
+        
+        final vdStr = vdRes != null ? _extractSingleDistance(vdRes, isVd: true) : '';
+        final haStr = haRes != null ? _extractSingleAngle(haRes) : '';
+        final hdStr = hdRes != null ? _extractSingleDistance(hdRes, isVd: false) : '';
+        
+        if (vdStr.isNotEmpty && haStr.isNotEmpty && hdStr.isNotEmpty) {
+          return TotalStationOcrResult(ha: haStr, hd: hdStr, vd: vdStr);
+        }
+      }
 
       if (prepContrast != null) {
         final res = await recognizer
@@ -95,44 +122,94 @@ class DistoOcrProcessor {
           } catch (_) {}
         }
       }
+      if (bands != null) {
+        for (final bp in [bands.vdPath, bands.haPath, bands.hdPath]) {
+          if (bp != null) {
+            try {
+              await File(bp).delete();
+            } catch (_) {}
+          }
+        }
+      }
     }
   }
 
-  Future<String?> extractMeasure(String imagePath, DistoModel model) async {
-    final res = await extractTotalStationReading(imagePath, model);
-    return res.hd.isNotEmpty ? res.hd : null;
+  Future<_ScreenBands?> _cropScreenBands(String srcPath) async {
+    try {
+      final file = File(srcPath);
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return null;
+
+      final oriented = img.bakeOrientation(decoded);
+      final w = oriented.width;
+      final h = oriented.height;
+
+      // Estimated bounding box of Nikon C-100 LCD screen within photo
+      // Typically occupying center region
+      final screenX = (w * 0.12).toInt();
+      final screenY = (h * 0.32).toInt();
+      final screenW = (w * 0.76).toInt();
+      final screenH = (h * 0.36).toInt();
+
+      if (screenW <= 100 || screenH <= 60) return null;
+
+      final tmpDir = await getTemporaryDirectory();
+      
+      // 3 horizontal bands for VD (row 1), HA (row 2), HD (row 3)
+      final bandH = screenH ~/ 4;
+      
+      String? vdPath;
+      String? haPath;
+      String? hdPath;
+
+      // VD band (top third of screen)
+      final vdImg = img.copyCrop(oriented, x: screenX, y: screenY + (bandH * 0), width: screenW, height: bandH);
+      final vdFile = File(p.join(tmpDir.path, 'band_vd_${DateTime.now().microsecondsSinceEpoch}.jpg'));
+      await vdFile.writeAsBytes(img.encodeJpg(img.adjustColor(img.grayscale(vdImg), contrast: 1.4), quality: 92));
+      vdPath = vdFile.path;
+
+      // HA band (middle third of screen)
+      final haImg = img.copyCrop(oriented, x: screenX, y: screenY + (bandH * 1), width: screenW, height: bandH);
+      final haFile = File(p.join(tmpDir.path, 'band_ha_${DateTime.now().microsecondsSinceEpoch}.jpg'));
+      await haFile.writeAsBytes(img.encodeJpg(img.adjustColor(img.grayscale(haImg), contrast: 1.4), quality: 92));
+      haPath = haFile.path;
+
+      // HD band (lower third of screen, above MSR bottom row)
+      final hdImg = img.copyCrop(oriented, x: screenX, y: screenY + (bandH * 2), width: screenW, height: bandH);
+      final hdFile = File(p.join(tmpDir.path, 'band_hd_${DateTime.now().microsecondsSinceEpoch}.jpg'));
+      await hdFile.writeAsBytes(img.encodeJpg(img.adjustColor(img.grayscale(hdImg), contrast: 1.4), quality: 92));
+      hdPath = hdFile.path;
+
+      return _ScreenBands(vdPath, haPath, hdPath);
+    } catch (_) {
+      return null;
+    }
   }
 
-  Future<_PreprocessResult?> _preprocessForScreen(
-    String srcPath,
-    DistoModel model, {
-    required bool binary,
-  }) async {
-    final file = File(srcPath);
-    if (!await file.exists()) return null;
-    final bytes = await file.readAsBytes();
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) return null;
-
-    var processed = img.bakeOrientation(decoded);
-    if (processed.width < 900) {
-      processed = img.copyResize(processed, width: 1080);
+  String _extractSingleDistance(RecognizedText res, {required bool isVd}) {
+    for (final block in res.blocks) {
+      for (final line in block.lines) {
+        final parsed = _normalizeDistanceValue(line.text);
+        if (parsed != null && parsed.isNotEmpty) {
+          return parsed;
+        }
+      }
     }
-    processed = img.grayscale(processed);
-    processed = img.adjustColor(
-      processed,
-      contrast: binary
-          ? 2.1
-          : (model == DistoModel.classic ? 1.55 : 1.38),
-    );
+    return '';
+  }
 
-    final tmpDir = await getTemporaryDirectory();
-    final outPath = p.join(
-      tmpDir.path,
-      'ocr_pre_${binary ? 'bin' : 'con'}_${DateTime.now().microsecondsSinceEpoch}.jpg',
-    );
-    await File(outPath).writeAsBytes(img.encodeJpg(processed, quality: 92));
-    return _PreprocessResult(outPath, processed.height.toDouble());
+  String _extractSingleAngle(RecognizedText res) {
+    for (final block in res.blocks) {
+      for (final line in block.lines) {
+        final parsed = _normalizeAngleValue(line.text);
+        if (parsed != null && parsed.isNotEmpty) {
+          return parsed;
+        }
+      }
+    }
+    return '';
   }
 
   _ParsedPass _parseRecognized(RecognizedText recognized) {

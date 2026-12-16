@@ -370,38 +370,62 @@ export function CapturePane({
             </div>
 
             {selectedPlanImg ? (
-              <div className="relative h-10 w-full overflow-hidden rounded-lg border border-[#A8A29E]/60 bg-[#1C1917] shadow-xs sm:h-14">
+              <div className="space-y-1">
+                <div className="relative h-10 w-full overflow-hidden rounded-lg border border-[#A8A29E]/60 bg-[#1C1917] shadow-xs sm:h-14">
+                  <button
+                    type="button"
+                    disabled={isClosed}
+                    onClick={onOpenPlanMarkerEditor}
+                    title={`Posiziona simbolo su Planimetria ${draft.planIndex}`}
+                    className="group relative h-full w-full cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <PlanThumbnailCanvas
+                      planImgPath={selectedPlanImg}
+                      markerParams={draft.planParams}
+                      labelText={draft.toPoint.trim() || 'Punto'}
+                      subLabel={draft.vd.trim() ? `VD ${draft.vd.trim()} m` : ''}
+                    />
+                    <span className="pointer-events-none absolute right-1 bottom-0.5 left-1 rounded bg-black/75 px-1 py-0.5 text-center text-[10px] font-bold text-white">
+                      {draft.planParams ? 'Modifica pin' : 'Segna su plan'}
+                    </span>
+                  </button>
+                  {draft.planParams && !isClosed && (
+                    <button
+                      type="button"
+                      onClick={onClearDraftPlanMarker}
+                      aria-label="Rimuovi pin da planimetria"
+                      className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#DC2626] text-white"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   disabled={isClosed}
                   onClick={onOpenPlanMarkerEditor}
-                  title={`Posiziona reticolo su Planimetria ${draft.planIndex}`}
-                  className="group relative h-full w-full cursor-pointer disabled:cursor-not-allowed"
+                  className="flex h-8 w-full items-center justify-center gap-1 rounded-lg bg-[#EA580C] px-2 text-[11px] font-bold text-white transition-colors hover:bg-[#D44E0A] disabled:opacity-50 dark:bg-[#FB923C] dark:text-[#2B1204]"
                 >
-                  <PlanThumbnailCanvas
-                    planImgPath={selectedPlanImg}
-                    markerParams={draft.planParams}
-                    labelText={draft.toPoint.trim() || 'Punto'}
-                  />
-                  <span className="pointer-events-none absolute right-1 bottom-0.5 left-1 rounded bg-black/75 px-1 py-0.5 text-center text-[10px] font-bold text-white">
-                    {draft.planParams ? 'Modifica pin' : 'Metti pin punto'}
-                  </span>
+                  <MapIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>Segna su plan</span>
                 </button>
-                {draft.planParams && !isClosed && (
-                  <button
-                    type="button"
-                    onClick={onClearDraftPlanMarker}
-                    aria-label="Rimuovi pin da planimetria"
-                    className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#DC2626] text-white"
-                  >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                )}
               </div>
             ) : (
-              <div className="flex h-10 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-[#A8A29E]/70 bg-[#FAF9F6]/70 px-2 text-center text-[10px] leading-tight font-medium text-[#57534E] sm:h-14 dark:border-[#57534E] dark:bg-[#1E1B18]/70 dark:text-[#A8A29E]">
-                <MapIcon className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                <span>Carica Plan {draft.planIndex} in alto</span>
+              <div className="space-y-1">
+                <div className="flex h-10 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-[#A8A29E]/70 bg-[#FAF9F6]/70 px-2 text-center text-[10px] leading-tight font-medium text-[#57534E] sm:h-14 dark:border-[#57534E] dark:bg-[#1E1B18]/70 dark:text-[#A8A29E]">
+                  <MapIcon className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                  <span>Carica Plan {draft.planIndex} in alto</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isClosed || !selectedPlanImg}
+                  onClick={onOpenPlanMarkerEditor}
+                  className="flex h-8 w-full items-center justify-center gap-1 rounded-lg bg-[#EA580C] px-2 text-[11px] font-bold text-white transition-colors hover:bg-[#D44E0A] disabled:opacity-40"
+                >
+                  <MapIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>Segna su plan</span>
+                </button>
               </div>
             )}
           </div>
@@ -448,10 +472,12 @@ function PlanThumbnailCanvas({
   planImgPath,
   markerParams,
   labelText,
+  subLabel,
 }: {
   planImgPath: string;
   markerParams: CrosshairParams | null;
   labelText: string;
+  subLabel?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -475,9 +501,12 @@ function PlanThumbnailCanvas({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     if (markerParams) {
-      drawPlanMarkerOverlay(ctx, w, h, markerParams, labelText);
+      drawPlanMarkerOverlay(ctx, w, h, markerParams, labelText, {
+        subLabel,
+        color: 'red',
+      });
     }
-  }, [markerParams, labelText]);
+  }, [markerParams, labelText, subLabel]);
 
   useEffect(() => {
     drawOverlay();

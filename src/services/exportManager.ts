@@ -427,7 +427,7 @@ export async function generateAnnotatedPlanimetrie(
       .map((entry) => ({
         params: entry.pt.planParams!,
         label: entry.pt.toPoint.trim() || entry.code,
-        subLabel: formatQuotaLabel(entry.pose?.z ?? 0),
+        subLabel: entry.pt.vd.trim() ? `VD ${entry.pt.vd.trim()} m` : '',
         color: 'red' as const,
       }));
 

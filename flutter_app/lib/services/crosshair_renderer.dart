@@ -235,72 +235,61 @@ void _drawMapPinShape(
   Color fillColor,
   Color strokeColor,
 ) {
-  final r = pinHeight * 0.34;
-  final headY = cy - pinHeight + r;
+  final radius = pinHeight * 0.42;
+  final center = Offset(cx, cy - radius);
 
-  final path = Path()
-    ..moveTo(cx, cy)
-    ..cubicTo(
-      cx - r * 0.45,
-      cy - pinHeight * 0.32,
-      cx - r,
-      headY + r * 0.55,
-      cx - r,
-      headY,
-    )
-    ..arcTo(
-      Rect.fromCircle(center: Offset(cx, headY), radius: r),
-      math.pi,
-      math.pi,
-      false,
-    )
-    ..cubicTo(
-      cx + r,
-      headY + r * 0.55,
-      cx + r * 0.45,
-      cy - pinHeight * 0.32,
-      cx,
-      cy,
-    )
-    ..close();
+  final shadowPath = Path()..addOval(Rect.fromCircle(center: center, radius: radius));
+  canvas.drawShadow(shadowPath, Colors.black.withValues(alpha: 0.45), 3.0, false);
 
-  canvas.drawShadow(path, Colors.black.withValues(alpha: 0.4), 3.0, false);
+  final whitePaint = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.fill;
+  canvas.drawCircle(center, radius, whitePaint);
 
-  canvas.drawPath(
-    path,
-    Paint()
-      ..color = fillColor
-      ..style = PaintingStyle.fill,
-  );
-  canvas.drawPath(
-    path,
-    Paint()
-      ..color = Colors.white
-      ..strokeWidth = math.max(1.5, pinHeight * 0.08)
-      ..style = PaintingStyle.stroke,
+  final redPaint = Paint()
+    ..color = fillColor
+    ..style = PaintingStyle.fill;
+
+  // Top-right quadrant
+  canvas.drawArc(
+    Rect.fromCircle(center: center, radius: radius),
+    -math.pi / 2,
+    math.pi / 2,
+    true,
+    redPaint,
   );
 
-  // Inner circle in pin head
+  // Bottom-left quadrant
+  canvas.drawArc(
+    Rect.fromCircle(center: center, radius: radius),
+    math.pi,
+    math.pi / 2,
+    true,
+    redPaint,
+  );
+
+  // Outer border circle
+  final borderPaint = Paint()
+    ..color = strokeColor
+    ..strokeWidth = math.max(1.5, radius * 0.12)
+    ..style = PaintingStyle.stroke;
+  canvas.drawCircle(center, radius, borderPaint);
+
+  // Crosshair lines
+  final ext = radius * 0.45;
+  final crossPaint = Paint()
+    ..color = strokeColor
+    ..strokeWidth = math.max(1.2, radius * 0.08)
+    ..style = PaintingStyle.stroke;
+
+  canvas.drawLine(Offset(center.dx - radius - ext, center.dy), Offset(center.dx + radius + ext, center.dy), crossPaint);
+  canvas.drawLine(Offset(center.dx, center.dy - radius - ext), Offset(center.dx, center.dy + radius + ext), crossPaint);
+
+  // Center anchor
   canvas.drawCircle(
-    Offset(cx, headY),
-    r * 0.38,
-    Paint()..color = Colors.white,
-  );
-
-  // Pinpoint anchor at exact tip (cx, cy)
-  final tipRadius = math.max(1.8, pinHeight * 0.075);
-  canvas.drawCircle(
-    Offset(cx, cy),
-    tipRadius,
+    center,
+    math.max(1.5, radius * 0.1),
     Paint()..color = strokeColor,
-  );
-  canvas.drawCircle(
-    Offset(cx, cy),
-    tipRadius,
-    Paint()
-      ..color = Colors.white
-      ..strokeWidth = math.max(1.0, pinHeight * 0.04)
-      ..style = PaintingStyle.stroke,
   );
 }
 

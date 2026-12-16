@@ -214,8 +214,12 @@ class FirebaseSyncService {
           msgLower.contains('apiexception: 10') ||
           msgLower.contains('12500') ||
           msgLower.contains('developer_error')) {
-        throw const FirebaseAuthFriendlyException(
-          'Configurazione Android Google Sign-In incompleta: registra SHA-1 della chiave release su Firebase (rilievo-nc100-app) per com.filiappdev.app.rilievonic100.android e rigenera google-services.json.',
+        final hasWebClient =
+            _oAuthClientId != null && _oAuthClientId!.isNotEmpty;
+        throw FirebaseAuthFriendlyException(
+          hasWebClient
+              ? 'Google Sign-In Android (ApiException 10): registra SHA-1 della chiave release su Firebase (rilievo-nc100-app) per com.filiappdev.app.rilievonic100.android e rigenera google-services.json.'
+              : 'APK compilato senza google-services.json valido (secret GOOGLE_SERVICES_JSON_BASE64 mancante o privo di Web Client ID su rilievo-nc100-app).',
         );
       }
       throw FirebaseAuthFriendlyException(

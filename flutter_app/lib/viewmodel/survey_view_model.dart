@@ -685,6 +685,7 @@ class SurveyViewModel extends ChangeNotifier {
       planIndex: _draft.planIndex,
       planImgPath: planImg,
       labelText: _draft.toPoint.trim().isNotEmpty ? _draft.toPoint.trim() : 'Punto',
+      subLabel: _draft.vd.trim().isNotEmpty ? 'VD: ${_draft.vd.trim()} m' : '',
       initialParams: _draft.planParams,
       existingMarkers: _existingMarkersForPlan(_draft.planIndex),
       markerColor: PlanMarkerColor.red,

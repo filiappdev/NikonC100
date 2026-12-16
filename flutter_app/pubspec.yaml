@@ -42,6 +42,7 @@ flutter:
     - assets/images/img_empty_survey.jpg
     - assets/images/img_app_icon_fg.png
     - assets/images/reticle_crosshair.png
+    - assets/images/foto_strumento_nikon_c100.png
     - assets/firebase-applet-config.json
   fonts:
     - family: PlusJakartaSans

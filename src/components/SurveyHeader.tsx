@@ -159,43 +159,58 @@ export function SurveyHeader({
 
         <div className="relative flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 px-4 py-3 sm:flex-nowrap sm:py-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {/* Nikon + C-100 aligned dual brand badge + signature */}
-            <div className="flex shrink-0 flex-col items-start gap-1">
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                <div className="flex h-8 w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
-                  {!nikonImgFailed ? (
-                    <img
-                      src="/assets/aistudio/image_7b55822c.png"
-                      alt="Nikon"
-                      onError={() => setNikonImgFailed(true)}
-                      className="h-auto w-full object-contain"
-                    />
-                  ) : (
-                    <span className="text-xs font-black italic tracking-tight text-[#111111] sm:text-sm">
-                      Nikon
-                    </span>
-                  )}
+            {/* Nikon + C-100 aligned dual brand badge + instrument figurine + signature */}
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="flex shrink-0 flex-col items-start gap-1">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  <div className="flex h-8 w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
+                    {!nikonImgFailed ? (
+                      <img
+                        src="/assets/aistudio/image_7b55822c.png"
+                        alt="Nikon"
+                        onError={() => setNikonImgFailed(true)}
+                        className="h-auto w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-xs font-black italic tracking-tight text-[#111111] sm:text-sm">
+                        Nikon
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex h-8 w-[74px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
+                    {!c100ImgFailed ? (
+                      <img
+                        src="/assets/aistudio/image_905ea4cd.png"
+                        alt="C-100"
+                        onError={() => setC100ImgFailed(true)}
+                        className="h-full w-full scale-[1.24] object-cover sm:scale-[1.18]"
+                      />
+                    ) : (
+                      <span className="text-xs font-extrabold tracking-tight text-white sm:text-sm">
+                        C-100
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex h-8 w-[74px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
-                  {!c100ImgFailed ? (
-                    <img
-                      src="/assets/aistudio/image_905ea4cd.png"
-                      alt="C-100"
-                      onError={() => setC100ImgFailed(true)}
-                      className="h-full w-full scale-[1.24] object-cover sm:scale-[1.18]"
-                    />
-                  ) : (
-                    <span className="text-xs font-extrabold tracking-tight text-white sm:text-sm">
-                      C-100
-                    </span>
-                  )}
-                </div>
+                <span className="pl-0.5 text-[11px] font-bold italic tracking-[0.12em] text-[#EA7C2A] drop-shadow-[0_1px_1px_rgba(0,0,0,0.38)] lowercase">
+                  filmec engineering
+                </span>
               </div>
 
-              <span className="pl-0.5 text-[11px] font-bold italic tracking-[0.12em] text-[#EA7C2A] drop-shadow-[0_1px_1px_rgba(0,0,0,0.38)] lowercase">
-                filmec engineering
-              </span>
+              {/* Instrument Figurine / Thumbnail in Station Box */}
+              <div
+                className="hidden h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/40 bg-white shadow-md sm:flex sm:h-12 sm:w-12 cursor-zoom-in"
+                onClick={() => onPreviewPhoto('/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png', 'Stazione Totale Nikon C-100')}
+                title="Tocca per ingrandire figurina Nikon C-100"
+              >
+                <img
+                  src="/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png"
+                  alt="Nikon C-100 Figurina"
+                  className="h-full w-full object-cover"
+                />
+              </div>
             </div>
 
             <div className="hidden min-w-0 flex-1 md:block">
