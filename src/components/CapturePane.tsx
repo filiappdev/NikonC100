@@ -19,16 +19,22 @@ import {
   subscribeReticleReady,
 } from '../services/crosshairRenderer';
 import {
+  computePointRelGroundElevation,
+  formatRelGroundQuotaLabel,
+} from '../services/surveyGeometry';
+import {
   CrosshairParams,
   PhotoSource,
   PlanIndex,
   ProjectStatus,
   SurveyDraftState,
+  SurveyStation,
   VoiceField,
 } from '../types/survey';
 
 interface CapturePaneProps {
   draft: SurveyDraftState;
+  stations?: SurveyStation[];
   projectStatus: ProjectStatus;
   photoSource: PhotoSource;
   plan1ImgPath: string | null;
@@ -62,6 +68,7 @@ interface CapturePaneProps {
 
 export function CapturePane({
   draft,
+  stations = [],
   projectStatus,
   photoSource,
   plan1ImgPath,
@@ -92,6 +99,13 @@ export function CapturePane({
   onPreviewPhoto,
   onAddPoint,
 }: CapturePaneProps) {
+  const relGroundElevation = computePointRelGroundElevation(
+    draft.vd,
+    draft.prismHeight,
+    draft.fromPoint,
+    stations,
+  );
+  const draftQuotaLabel = formatRelGroundQuotaLabel(relGroundElevation);
   const isClosed = projectStatus === 'CLOSED';
   const handleCaptureScreen =
     photoSource === 'GALLERY' ? onPickScreenFromGallery : onOpenCameraForScreen;
@@ -313,6 +327,16 @@ export function CapturePane({
           </div>
         </div>
 
+        {/* QUOTA TERRA REL. ST1 row */}
+        <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[#EA580C]/40 bg-[#EA580C]/10 px-2.5 py-1.5 sm:rounded-[12px] sm:px-3 sm:py-2 dark:border-[#FB923C]/45 dark:bg-[#FB923C]/15">
+          <span className="text-xs font-bold tracking-wide text-[#EA580C] sm:text-[13px] dark:text-[#FB923C]">
+            QUOTA TERRA REL. ST1
+          </span>
+          <span className="font-mono text-sm font-black tabular-nums text-[#EA580C] dark:text-[#FB923C]">
+            {draftQuotaLabel}
+          </span>
+        </div>
+
         {/* 4. Note */}
         <div className="space-y-0.5 sm:space-y-1">
           <label
@@ -383,7 +407,7 @@ export function CapturePane({
                       planImgPath={selectedPlanImg}
                       markerParams={draft.planParams}
                       labelText={draft.toPoint.trim() || 'Punto'}
-                      subLabel={draft.vd.trim() ? `VD ${draft.vd.trim()} m` : ''}
+                      subLabel={draftQuotaLabel}
                     />
                     <span className="pointer-events-none absolute right-1 bottom-0.5 left-1 rounded bg-black/75 px-1 py-0.5 text-center text-[10px] font-bold text-white">
                       {draft.planParams ? 'Modifica pin' : 'Segna su plan'}

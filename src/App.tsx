@@ -49,6 +49,11 @@ import {
   saveSurveySettings,
   updateSurveyPoint,
 } from './services/storage';
+import {
+  computePointRelGroundElevation,
+  formatRelGroundQuotaLabel,
+  formatStationGroundQuotaLabel,
+} from './services/surveyGeometry';
 import { VoiceDictationController } from './services/voiceDictation';
 import {
   CameraCaptureMode,
@@ -958,6 +963,7 @@ export function App() {
       .map((entry) => ({
         code: `ST${entry.idx + 1}`,
         label: entry.st.name.trim() || `STAZIONE ${entry.idx + 1}`,
+        subLabel: formatStationGroundQuotaLabel(entry.st),
         params: entry.st.planParams!,
         color: 'blue' as const,
       }));
@@ -970,13 +976,21 @@ export function App() {
           entry.pt.planParams !== null &&
           entry.pt.id !== excludePointId,
       )
-      .map((entry) => ({
-        code: entry.code,
-        label: entry.pt.toPoint.trim() || entry.code,
-        subLabel: entry.pt.vd.trim() ? `VD ${entry.pt.vd.trim()} m` : '',
-        params: entry.pt.planParams!,
-        color: 'red' as const,
-      }));
+      .map((entry) => {
+        const relZ = computePointRelGroundElevation(
+          entry.pt.vd,
+          entry.pt.prismHeight,
+          entry.pt.fromPoint,
+          activeProject.stations,
+        );
+        return {
+          code: entry.code,
+          label: entry.pt.toPoint.trim() || entry.code,
+          subLabel: formatRelGroundQuotaLabel(relZ),
+          params: entry.pt.planParams!,
+          color: 'red' as const,
+        };
+      });
 
     return [...stationMarkers, ...pointMarkers];
   };
@@ -1004,6 +1018,7 @@ export function App() {
       planIndex: preferredIdx,
       planImgPath: planImg,
       labelText: station.name.trim() || `STAZIONE ${stationIndex + 1}`,
+      subLabel: formatStationGroundQuotaLabel(station),
       initialParams: station.planParams ?? null,
       existingMarkers: getExistingMarkersForPlan(preferredIdx, undefined, stationIndex),
       stationIndex,
@@ -1023,15 +1038,24 @@ export function App() {
       notifyMessage(`Carica prima Planimetria ${planIdx} in alto ad inizio lavoro.`);
       return;
     }
-    const vdVal = draft.vd.trim();
+    const relZ = computePointRelGroundElevation(
+      draft.vd,
+      draft.prismHeight,
+      draft.fromPoint,
+      activeProject.stations,
+    );
     setPlanEditTarget({
       planIndex: planIdx,
       planImgPath: planImg,
       labelText: draft.toPoint.trim() || `P${String(points.length + 1).padStart(2, '0')}`,
-      subLabel: vdVal ? `VD ${vdVal} m` : 'VD -',
+      subLabel: formatRelGroundQuotaLabel(relZ),
       initialParams: draft.planParams,
       existingMarkers: getExistingMarkersForPlan(planIdx),
       markerColor: 'red',
+      availablePlans: {
+        plan1: activeProject.plan1ImgPath,
+        plan2: activeProject.plan2ImgPath,
+      },
     });
   };
 
@@ -1048,16 +1072,25 @@ export function App() {
     }
     const idx = points.findIndex((p) => p.id === pt.id);
     const fallbackCode = `P${String(Math.max(1, idx + 1)).padStart(2, '0')}`;
-    const vdVal = pt.vd.trim();
+    const relZ = computePointRelGroundElevation(
+      pt.vd,
+      pt.prismHeight,
+      pt.fromPoint,
+      activeProject.stations,
+    );
     setPlanEditTarget({
       planIndex: pt.planIndex,
       planImgPath: planImg,
       labelText: pt.toPoint.trim() || fallbackCode,
-      subLabel: vdVal ? `VD ${vdVal} m` : 'VD -',
+      subLabel: formatRelGroundQuotaLabel(relZ),
       initialParams: pt.planParams,
       existingMarkers: getExistingMarkersForPlan(pt.planIndex, pt.id),
       existingPointId: pt.id,
       markerColor: 'red',
+      availablePlans: {
+        plan1: activeProject.plan1ImgPath,
+        plan2: activeProject.plan2ImgPath,
+      },
     });
   };
 
@@ -1365,6 +1398,7 @@ export function App() {
           <div className="col-span-5 xl:col-span-6">
             <CapturePane
               draft={draft}
+              stations={activeProject.stations}
               projectStatus={activeProject.status}
               photoSource={photoSource}
               plan1ImgPath={activeProject.plan1ImgPath}
@@ -1510,6 +1544,7 @@ export function App() {
 
               <CapturePane
                 draft={draft}
+                stations={activeProject.stations}
                 projectStatus={activeProject.status}
                 photoSource={photoSource}
                 plan1ImgPath={activeProject.plan1ImgPath}

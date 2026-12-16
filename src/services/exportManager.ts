@@ -13,7 +13,8 @@ import { buildSurveyDxfString } from './dxfWriter';
 import { dataUrlToUint8Array, loadImage } from './imageUtils';
 import {
   computeSurveyGeometry,
-  formatQuotaLabel,
+  formatRelGroundQuotaLabel,
+  formatStationGroundQuotaLabel,
   SurveyGeometryResult,
 } from './surveyGeometry';
 import {
@@ -32,6 +33,7 @@ function getNormalizedExportStations(metadata?: SurveyExportMetadata): SurveySta
 function buildHeaders(stations: SurveyStation[]): string[] {
   const stationHeaders = stations.flatMap((_, idx) => [
     `Stazione_${idx + 1}`,
+    `Stazione_${idx + 1}_Quota_Terra_m`,
     `Stazione_${idx + 1}_Altezza_m`,
   ]);
   return [
@@ -43,6 +45,7 @@ function buildHeaders(stations: SurveyStation[]): string[] {
     'HD_m',
     'VD_m',
     'Quota_Z_m',
+    'Quota_terra_rel_ST1',
     ...stationHeaders,
     'Misura_da_punto',
     'A_punto',
@@ -75,7 +78,8 @@ function formatCode(index: number): string {
   return `P${String(index + 1).padStart(2, '0')}`;
 }
 
-function parseNumericMeasure(measure: string): number | null {
+function parseNumericMeasure(measure: string | undefined | null): number | null {
+  if (!measure) return null;
   const normalized = measure.trim().replace(',', '.');
   if (!normalized) return null;
   const num = Number(normalized);
@@ -113,10 +117,13 @@ async function buildXlsxBytes(
   const refAColIdx = headers.length - 1;
 
   const stationCells: XlsxCell[] = stations.flatMap((st) => {
+    const gStr = (st.groundElevation ?? '').trim().replace(',', '.');
+    const gNum = parseNumericMeasure(gStr);
     const hStr = st.height.trim().replace(',', '.');
     const hNum = parseNumericMeasure(hStr);
     return [
       { type: 'text', value: st.name.trim() },
+      gNum !== null ? { type: 'number', value: gNum } : { type: 'text', value: gStr },
       hNum !== null ? { type: 'number', value: hNum } : { type: 'text', value: hStr },
     ];
   });
@@ -125,7 +132,7 @@ async function buildXlsxBytes(
     if (idx === 0) return 6;
     if (idx === 1) return 14;
     if (idx === refAColIdx) return 26;
-    if (idx >= 4 && idx <= 7) return 16;
+    if (idx >= 4 && idx <= 8) return 16;
     return 22;
   });
 
@@ -142,6 +149,7 @@ async function buildXlsxBytes(
       const numericVd = parseNumericMeasure(vdStr);
       const numericPrism = parseNumericMeasure(prismStr);
       const zVal = geometry.points[idx]?.z ?? 0;
+      const relZVal = geometry.points[idx]?.relGroundElevation ?? 0;
 
       if (pt.refAImgPath) {
         const dims = await getFittedDimensions(pt.refAImgPath, 162, 114);
@@ -172,6 +180,7 @@ async function buildXlsxBytes(
           ? { type: 'number', value: numericVd }
           : { type: 'text', value: vdStr },
         { type: 'number', value: Number(zVal.toFixed(3)) },
+        { type: 'number', value: Number(relZVal.toFixed(3)) },
         ...stationCells,
         { type: 'text', value: pt.fromPoint },
         { type: 'text', value: pt.toPoint },
@@ -283,6 +292,7 @@ function buildCsvString(
   const lines: string[] = [`\uFEFF${headers.join(';')}`];
   const stationFields = stations.flatMap((st) => [
     st.name.trim(),
+    (st.groundElevation ?? '').trim().replace(',', '.'),
     st.height.trim().replace(',', '.'),
   ]);
 
@@ -291,6 +301,7 @@ function buildCsvString(
     const hdStr = (pt.hd.trim() || pt.measure.trim()).replace(',', '.');
     const vdStr = pt.vd.trim().replace(',', '.');
     const zVal = geometry.points[idx]?.z ?? 0;
+    const relZVal = geometry.points[idx]?.relGroundElevation ?? 0;
     const fields = [
       String(idx + 1),
       code,
@@ -300,6 +311,7 @@ function buildCsvString(
       hdStr,
       vdStr,
       zVal.toFixed(3),
+      relZVal.toFixed(3),
       ...stationFields,
       pt.fromPoint,
       pt.toPoint,
@@ -331,15 +343,19 @@ function buildJsonString(
   geometry: SurveyGeometryResult,
 ): string {
   const stations = getNormalizedExportStations(metadata);
-  const stazioniPayload = stations.map((st, idx) => ({
-    stazione: idx + 1,
-    descrizione: st.name.trim(),
-    altezza_m: parseNumericMeasure(st.height.trim()) ?? st.height.trim(),
-    quota_z_m: Number((geometry.stations[idx]?.z ?? 0).toFixed(3)),
-    planimetria: st.planParams ? `PLAN ${st.planIndex === 2 ? 2 : 1}` : null,
-    plan_x_pct: st.planParams ? Number(st.planParams.xPct.toFixed(1)) : null,
-    plan_y_pct: st.planParams ? Number(st.planParams.yPct.toFixed(1)) : null,
-  }));
+  const stazioniPayload = stations.map((st, idx) => {
+    const gVal = parseNumericMeasure(st.groundElevation ?? '') ?? 0;
+    return {
+      stazione: idx + 1,
+      descrizione: st.name.trim(),
+      quota_terra_m: gVal,
+      altezza_m: parseNumericMeasure(st.height.trim()) ?? st.height.trim(),
+      quota_z_m: Number((geometry.stations[idx]?.z ?? 0).toFixed(3)),
+      planimetria: st.planParams ? `PLAN ${st.planIndex === 2 ? 2 : 1}` : null,
+      plan_x_pct: st.planParams ? Number(st.planParams.xPct.toFixed(1)) : null,
+      plan_y_pct: st.planParams ? Number(st.planParams.yPct.toFixed(1)) : null,
+    };
+  });
 
   const payload = {
     cantiere: projectTitle.trim() || 'Stazione Totale',
@@ -364,6 +380,7 @@ function buildJsonString(
         HD_m: numericHd,
         VD_m: numericVd,
         Quota_Z_m: pose ? Number(pose.z.toFixed(3)) : 0,
+        Quota_terra_rel_ST1: pose ? Number(pose.relGroundElevation.toFixed(3)) : 0,
         X_m: pose ? Number(pose.x.toFixed(3)) : 0,
         Y_m: pose ? Number(pose.y.toFixed(3)) : 0,
         Stazioni: stazioniPayload,
@@ -412,7 +429,7 @@ export async function generateAnnotatedPlanimetrie(
       .map((entry) => ({
         params: entry.st.planParams!,
         label: entry.st.name.trim() || `STAZIONE ${entry.idx + 1}`,
-        subLabel: formatQuotaLabel(entry.pose?.z ?? 0),
+        subLabel: formatStationGroundQuotaLabel(entry.st),
         color: 'blue' as const,
       }));
 
@@ -427,7 +444,7 @@ export async function generateAnnotatedPlanimetrie(
       .map((entry) => ({
         params: entry.pt.planParams!,
         label: entry.pt.toPoint.trim() || entry.code,
-        subLabel: entry.pt.vd.trim() ? `VD ${entry.pt.vd.trim()} m` : '',
+        subLabel: formatRelGroundQuotaLabel(entry.pose?.relGroundElevation ?? 0),
         color: 'red' as const,
       }));
 

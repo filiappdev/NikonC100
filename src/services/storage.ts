@@ -75,6 +75,7 @@ export function normalizeStations(raw: LegacyStationHolder): SurveyStation[] {
         return {
           name: typeof obj.name === 'string' ? obj.name : '',
           height: typeof obj.height === 'string' ? obj.height : '',
+          groundElevation: typeof (obj as { groundElevation?: unknown }).groundElevation === 'string' ? (obj as { groundElevation?: unknown }).groundElevation as string : '',
           planIndex: obj.planIndex === 2 ? 2 : 1,
           planParams: validParams,
         };

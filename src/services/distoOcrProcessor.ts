@@ -165,6 +165,15 @@ function normalizeAngleValue(raw: string): string | null {
     })
     .trim();
 
+  // Gon or decimal angle check (e.g. "399.9998 G" or "123.4567")
+  const gonMatch = cleaned.match(/^(\d{1,3}\.\d{2,4})\s*[gG]?$/);
+  if (gonMatch) {
+    const val = Number(gonMatch[1]);
+    if (val <= 400.0) {
+      return `${gonMatch[1]} G`;
+    }
+  }
+
   // Pattern 1: explicit DMS symbols (or missing quotes at end)
   const dmsMatch = cleaned.match(
     /(\d{1,4})\s*[°]?\s*(\d{2})\s*['’,]\s*(\d{2})\s*"?/,
@@ -216,10 +225,10 @@ function normalizeDistanceValue(raw: string): string | null {
     .replace(/[mM]/g, ' ')
     .trim();
 
-  const decMatch = cleaned.match(/[+-]?\d+\.\d{1,4}/);
+  const decMatch = cleaned.match(/[+-]?\d{1,4}\.\d{1,4}/);
   if (decMatch) return decMatch[0];
 
-  const intMatch = cleaned.match(/[+-]?\d+/);
+  const intMatch = cleaned.match(/[+-]?\d{1,4}/);
   if (intMatch) return intMatch[0];
 
   return null;

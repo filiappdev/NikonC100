@@ -163,7 +163,7 @@ export function SurveyHeader({
             <div className="flex shrink-0 items-center gap-2.5">
               <div className="flex shrink-0 flex-col items-start gap-1">
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                  <div className="flex h-8 w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
+                  <div className="flex h-7 w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
                     {!nikonImgFailed ? (
                       <img
                         src="/assets/aistudio/image_7b55822c.png"
@@ -172,13 +172,13 @@ export function SurveyHeader({
                         className="h-auto w-full object-contain"
                       />
                     ) : (
-                      <span className="text-xs font-black italic tracking-tight text-[#111111] sm:text-sm">
+                      <span className="text-[11px] font-black italic tracking-tight text-[#111111] sm:text-sm">
                         Nikon
                       </span>
                     )}
                   </div>
 
-                  <div className="flex h-8 w-[74px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
+                  <div className="flex h-7 w-[66px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
                     {!c100ImgFailed ? (
                       <img
                         src="/assets/aistudio/image_905ea4cd.png"
@@ -187,7 +187,7 @@ export function SurveyHeader({
                         className="h-full w-full scale-[1.24] object-cover sm:scale-[1.18]"
                       />
                     ) : (
-                      <span className="text-xs font-extrabold tracking-tight text-white sm:text-sm">
+                      <span className="text-[11px] font-extrabold tracking-tight text-white sm:text-sm">
                         C-100
                       </span>
                     )}
@@ -201,13 +201,26 @@ export function SurveyHeader({
 
               {/* Instrument Figurine / Thumbnail in Station Box */}
               <div
-                className="hidden h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/40 bg-white shadow-md sm:flex sm:h-12 sm:w-12 cursor-zoom-in"
+                className="flex h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
                 onClick={() => onPreviewPhoto('/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png', 'Stazione Totale Nikon C-100')}
                 title="Tocca per ingrandire figurina Nikon C-100"
               >
                 <img
                   src="/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png"
                   alt="Nikon C-100 Figurina"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+
+              {/* Filmec Engineering FE Cube Logo Badge */}
+              <div
+                className="flex h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
+                onClick={() => onPreviewPhoto('/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg', 'Filmec Engineering - Reparto Nuove Esperienze')}
+                title="Tocca per ingrandire logo Filmec Engineering"
+              >
+                <img
+                  src="/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg"
+                  alt="Filmec Engineering Logo"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -545,22 +558,23 @@ export function SurveyHeader({
 
         {/* Dynamic STAZIONE rows (starts with STAZIONE 1 + Aggiungi stazione button) */}
         <div className="space-y-2 pt-0.5">
-          <div className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-2 text-[11px] font-semibold tracking-wide text-[#57534E] sm:grid-cols-[88px_minmax(0,1fr)_auto] dark:text-[#A8A29E]">
+          <div className="grid grid-cols-[64px_minmax(0,1fr)_56px_72px_auto] items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#57534E] sm:grid-cols-[78px_minmax(0,1fr)_68px_84px_auto] dark:text-[#A8A29E]">
             <span>Stazione</span>
             <span>Descrizione</span>
-            <span className="w-[88px] pr-3 text-right sm:w-[108px]">
-              Altezza strum.
-            </span>
+            <span className="text-right">Q. terra</span>
+            <span className="text-right pr-2">Alt. strum.</span>
+            <span>Azioni</span>
           </div>
 
           {stations.map((st, idx) => {
             const label = `STAZIONE ${idx + 1}`;
             const nameId = `station-${idx + 1}-input`;
+            const groundId = `station-${idx + 1}-ground-input`;
             const heightId = `station-${idx + 1}-height-input`;
             return (
               <div
                 key={idx}
-                className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[88px_minmax(0,1fr)_auto]"
+                className="grid grid-cols-[64px_minmax(0,1fr)_56px_72px_auto] items-center gap-1.5 sm:grid-cols-[78px_minmax(0,1fr)_68px_84px_auto]"
               >
                 <label
                   htmlFor={nameId}
@@ -577,10 +591,22 @@ export function SurveyHeader({
                   onChange={(e) => onStationChanged(idx, { name: e.target.value })}
                   placeholder={`Descrizione ${label}`}
                   aria-label={`${label} descrizione`}
-                  className="h-10 min-w-0 w-full rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-2.5 text-sm font-medium text-[#1C1917] placeholder:text-xs placeholder:text-[#57534E]/70 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/70 dark:focus:border-[#FB923C]"
+                  className="h-10 min-w-0 w-full rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-2 text-sm font-medium text-[#1C1917] placeholder:text-xs placeholder:text-[#57534E]/70 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/70 dark:focus:border-[#FB923C]"
                 />
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <input
+                  id={groundId}
+                  type="text"
+                  inputMode="decimal"
+                  value={st.groundElevation ?? ''}
+                  disabled={isClosed}
+                  onChange={(e) => onStationChanged(idx, { groundElevation: e.target.value })}
+                  placeholder="0.00"
+                  aria-label={`${label} quota terra stazione in metri`}
+                  className="h-10 w-full rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-1 text-right font-mono text-xs font-semibold tabular-nums text-[#1C1917] placeholder:font-sans placeholder:text-[11px] placeholder:font-normal placeholder:text-[#57534E]/70 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/70 dark:focus:border-[#FB923C]"
+                />
+
+                <div className="flex items-center gap-1">
                   <input
                     id={heightId}
                     type="text"
@@ -590,14 +616,17 @@ export function SurveyHeader({
                     onChange={(e) => onStationChanged(idx, { height: e.target.value })}
                     placeholder="1.540"
                     aria-label={`${label} altezza strumento in metri`}
-                    className="h-10 w-[72px] rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-2 text-right font-mono text-sm font-semibold tabular-nums text-[#1C1917] placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-[#57534E]/70 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 sm:w-[90px] dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/70 dark:focus:border-[#FB923C]"
+                    className="h-10 min-w-0 w-full rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-1 text-right font-mono text-xs font-semibold tabular-nums text-[#1C1917] placeholder:font-sans placeholder:text-[11px] placeholder:font-normal placeholder:text-[#57534E]/70 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/70 dark:focus:border-[#FB923C]"
                   />
                   <span
                     aria-hidden="true"
-                    className="shrink-0 font-mono text-xs font-bold text-[#57534E] select-none dark:text-[#A8A29E]"
+                    className="shrink-0 font-mono text-[11px] font-bold text-[#57534E] select-none dark:text-[#A8A29E]"
                   >
                     m
                   </span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     disabled={isClosed}

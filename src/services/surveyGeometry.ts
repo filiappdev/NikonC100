@@ -18,6 +18,7 @@ export interface ComputedPointPose {
   x: number;
   y: number;
   z: number;
+  relGroundElevation: number;
   originX: number;
   originY: number;
   originZ: number;
@@ -73,6 +74,47 @@ export function formatQuotaLabel(z: number): string {
   const rounded = Math.abs(z) < 0.0005 ? 0 : z;
   const sign = rounded > 0 ? '+' : '';
   return `Q: ${sign}${rounded.toFixed(3)} m`;
+}
+
+export function computePointRelGroundElevation(
+  vdStr: string | undefined | null,
+  prismHeightStr: string | undefined | null,
+  fromPointStr: string | undefined | null,
+  stations: SurveyStation[],
+): number {
+  const safeStations: SurveyStation[] =
+    stations.length > 0 ? stations : [{ name: 'STAZIONE 1', height: '' }];
+
+  const fromNorm = (fromPointStr ?? '').trim().toLowerCase();
+  const matchedStation = safeStations.find((st, sIdx) => {
+    const stLabel = st.name.trim() || `STAZIONE ${sIdx + 1}`;
+    return (
+      stLabel.toLowerCase() === fromNorm ||
+      `stazione ${sIdx + 1}` === fromNorm ||
+      `st${sIdx + 1}` === fromNorm ||
+      String(sIdx + 1) === fromNorm
+    );
+  }) ?? safeStations[0];
+
+  const stGround = parseMetricNumber(matchedStation?.groundElevation) ?? 0;
+  const hi = parseMetricNumber(matchedStation?.height) ?? 0;
+  const vd = parseMetricNumber(vdStr) ?? 0;
+  const hp = parseMetricNumber(prismHeightStr) ?? 0;
+
+  return stGround + hi + vd - hp;
+}
+
+export function formatRelGroundQuotaLabel(val: number): string {
+  const rounded = Math.abs(val) < 0.0005 ? 0 : val;
+  const sign = rounded > 0 ? '+' : '';
+  return `q=${sign}${rounded.toFixed(2)}`;
+}
+
+export function formatStationGroundQuotaLabel(st: SurveyStation | undefined | null): string {
+  const g = parseMetricNumber(st?.groundElevation) ?? 0;
+  const rounded = Math.abs(g) < 0.0005 ? 0 : g;
+  const sign = rounded > 0 ? '+' : '';
+  return `q=${sign}${rounded.toFixed(2)}`;
 }
 
 export function computeSurveyGeometry(
@@ -149,11 +191,20 @@ export function computeSurveyGeometry(
         ? matchedPrevPoint.z
         : (computedStations[0]?.z ?? 0);
 
+    const originalStation = safeStations.find((st, sIdx) => {
+      const stLabel = st.name.trim() || `STAZIONE ${sIdx + 1}`;
+      const norm = pt.fromPoint.trim().toLowerCase();
+      return stLabel.toLowerCase() === norm || `stazione ${sIdx + 1}` === norm || `st${sIdx + 1}` === norm || String(sIdx + 1) === norm;
+    }) ?? safeStations[0];
+
+    const stGround = parseMetricNumber(originalStation?.groundElevation) ?? 0;
+    const hiVal = parseMetricNumber(originalStation?.height) ?? 0;
     const hi = matchedStation ? matchedStation.height : 0;
     const hp = parseMetricNumber(pt.prismHeight) ?? 0;
     const hd = parseMetricNumber(pt.hd || pt.measure);
     const haDeg = parseHorizontalAngleDeg(pt.ha);
     const vd = parseMetricNumber(pt.vd) ?? 0;
+    const relGroundElevation = stGround + hiVal + vd - hp;
 
     let x: number;
     let y: number;
@@ -187,6 +238,7 @@ export function computeSurveyGeometry(
       x,
       y,
       z,
+      relGroundElevation,
       originX,
       originY,
       originZ,

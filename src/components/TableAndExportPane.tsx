@@ -12,6 +12,10 @@ import {
 } from 'lucide-react';
 import { generateAnnotatedPlanimetrie } from '../services/exportManager';
 import {
+  computePointRelGroundElevation,
+  formatRelGroundQuotaLabel,
+} from '../services/surveyGeometry';
+import {
   CrosshairParams,
   ExportFormat,
   PlanIndex,
@@ -254,6 +258,7 @@ export function TableAndExportPane({
                     <th className="w-36 px-2.5 py-2.5">2. Da punto</th>
                     <th className="w-36 px-2.5 py-2.5">3. A punto</th>
                     <th className="w-24 px-2.5 py-2.5">Alt. Prisma</th>
+                    <th className="w-28 px-2.5 py-2.5 text-right">Quota rel. ST1</th>
                     <th className="w-36 px-2.5 py-2.5">4. Note</th>
                     <th className="w-24 px-2.5 py-2.5">Plan.</th>
                     <th className="w-24 px-2.5 py-2.5">5. Rif. A</th>
@@ -261,7 +266,15 @@ export function TableAndExportPane({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#A8A29E]/25 dark:divide-[#57534E]/40">
-                  {points.map((pt, idx) => (
+                  {points.map((pt, idx) => {
+                    const relZ = computePointRelGroundElevation(
+                      pt.vd,
+                      pt.prismHeight,
+                      pt.fromPoint,
+                      stations,
+                    );
+                    const qLabel = formatRelGroundQuotaLabel(relZ);
+                    return (
                     <tr
                       key={pt.id}
                       className="transition-colors hover:bg-[#F1EFEA]/70 dark:hover:bg-[#292420]/70"
@@ -325,6 +338,11 @@ export function TableAndExportPane({
                       </td>
                       <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#1C1917] dark:text-[#F5F5F4]">
                         {pt.prismHeight.trim() ? `${pt.prismHeight.trim()} m` : '-'}
+                      </td>
+                      <td className="px-2.5 py-2 text-right">
+                        <span className="inline-block rounded-md bg-[#EA580C]/10 px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-[#EA580C] dark:bg-[#FB923C]/15 dark:text-[#FB923C]">
+                          {qLabel}
+                        </span>
                       </td>
                       <td className="max-w-[144px] px-2.5 py-2 text-[13px] text-[#1C1917] dark:text-[#F5F5F4]">
                         <span className="line-clamp-2">
@@ -390,7 +408,8 @@ export function TableAndExportPane({
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

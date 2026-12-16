@@ -259,6 +259,7 @@ function sanitizeStations(stations: SurveyStation[] | undefined): SurveyStation[
   return list.slice(0, 20).map((st) => ({
     name: sanitizeStr(st.name ?? '', 160),
     height: sanitizeStr(st.height ?? '', 32),
+    groundElevation: sanitizeStr(st.groundElevation ?? '', 32),
     planIndex: st.planIndex === 2 ? 2 : 1,
     planParams: st.planParams ? clampCrosshairParams(st.planParams) : null,
   }));

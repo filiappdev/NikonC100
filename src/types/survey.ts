@@ -34,6 +34,7 @@ export const DEFAULT_PLAN_CROSSHAIR_PARAMS: CrosshairParams = {
 export interface SurveyStation {
   name: string;
   height: string;
+  groundElevation?: string;
   planIndex?: PlanIndex;
   planParams?: CrosshairParams | null;
 }
