@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -29,41 +30,48 @@ class DistoOcrProcessor {
     String imagePath,
     DistoModel model,
   ) async {
-    final bands = await _cropScreenBands(imagePath);
+    _ScreenBands? bands;
+    _PreprocessResult? prepContrast;
+    _PreprocessResult? prepBinary;
     final passes = <_ParsedPass>[];
 
-    // Try OCR on cropped individual bands (VD, HA, HD)
-    if (bands != null) {
-      for (final bandPath in [bands.vdPath, bands.haPath, bands.hdPath]) {
-        if (bandPath != null) {
-          final res = await recognizer.processImage(InputImage.fromFilePath(bandPath));
-          // parse individual band
-          final bandParsed = _parseBandRecognized(res);
-          // accumulate into temporary pass
-        }
-      }
-    }
-
-    final prepContrast =
-        await _preprocessForScreen(imagePath, model, binary: false);
-    final prepBinary =
-        await _preprocessForScreen(imagePath, model, binary: true);
-
     try {
+      bands = await _cropScreenBands(imagePath);
       if (bands != null) {
-        final vdRes = bands.vdPath != null ? await recognizer.processImage(InputImage.fromFilePath(bands.vdPath!)) : null;
-        final haRes = bands.haPath != null ? await recognizer.processImage(InputImage.fromFilePath(bands.haPath!)) : null;
-        final hdRes = bands.hdPath != null ? await recognizer.processImage(InputImage.fromFilePath(bands.hdPath!)) : null;
-        
-        final vdStr = vdRes != null ? _extractSingleDistance(vdRes, isVd: true) : '';
+        final vdRes = bands.vdPath != null
+            ? await recognizer.processImage(InputImage.fromFilePath(bands.vdPath!))
+            : null;
+        final haRes = bands.haPath != null
+            ? await recognizer.processImage(InputImage.fromFilePath(bands.haPath!))
+            : null;
+        final hdRes = bands.hdPath != null
+            ? await recognizer.processImage(InputImage.fromFilePath(bands.hdPath!))
+            : null;
+
+        final vdStr = vdRes != null ? _extractSingleDistance(vdRes) : '';
         final haStr = haRes != null ? _extractSingleAngle(haRes) : '';
-        final hdStr = hdRes != null ? _extractSingleDistance(hdRes, isVd: false) : '';
-        
+        final hdStr = hdRes != null ? _extractSingleDistance(hdRes) : '';
+
         if (vdStr.isNotEmpty && haStr.isNotEmpty && hdStr.isNotEmpty) {
           return TotalStationOcrResult(ha: haStr, hd: hdStr, vd: vdStr);
         }
+
+        if (vdStr.isNotEmpty || haStr.isNotEmpty || hdStr.isNotEmpty) {
+          var bandScore = 0.0;
+          if (haStr.isNotEmpty) bandScore += 4.0;
+          if (hdStr.isNotEmpty) bandScore += hdStr.contains('.') ? 4.0 : 2.0;
+          if (vdStr.isNotEmpty) bandScore += vdStr.contains('.') ? 4.0 : 2.0;
+          passes.add(
+            _ParsedPass(
+              TotalStationOcrResult(ha: haStr, hd: hdStr, vd: vdStr),
+              bandScore,
+            ),
+          );
+        }
       }
 
+      prepContrast =
+          await _preprocessForScreen(imagePath, model, binary: false);
       if (prepContrast != null) {
         final res = await recognizer
             .processImage(InputImage.fromFilePath(prepContrast.path));
@@ -88,6 +96,7 @@ class DistoOcrProcessor {
         return origParsed.reading;
       }
 
+      prepBinary = await _preprocessForScreen(imagePath, model, binary: true);
       if (prepBinary != null) {
         final binRes = await recognizer
             .processImage(InputImage.fromFilePath(prepBinary.path));
@@ -134,6 +143,118 @@ class DistoOcrProcessor {
     }
   }
 
+  Future<_PreprocessResult?> _preprocessForScreen(
+    String srcPath,
+    DistoModel model, {
+    required bool binary,
+  }) async {
+    try {
+      final file = File(srcPath);
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return null;
+
+      var processed = img.bakeOrientation(decoded);
+      final srcW = math.max(1, processed.width);
+      final srcH = math.max(1, processed.height);
+
+      const minTargetW = 800;
+      const minTargetH = 420;
+      const maxDim = 1600;
+      var scale = 1.0;
+      if (srcW < minTargetW || srcH < minTargetH) {
+        scale = math.min(
+          4.5,
+          math.max(minTargetW / srcW, minTargetH / srcH),
+        );
+      } else if (math.max(srcW, srcH) > maxDim) {
+        scale = maxDim / math.max(srcW, srcH);
+      }
+
+      if ((scale - 1.0).abs() > 0.05) {
+        processed = img.copyResize(
+          processed,
+          width: math.max(1, (srcW * scale).round()),
+          height: math.max(1, (srcH * scale).round()),
+          interpolation: img.Interpolation.cubic,
+        );
+      }
+
+      processed = img.grayscale(processed);
+
+      if (!binary) {
+        final contrast = model == DistoModel.classic ? 1.45 : 1.3;
+        processed = img.adjustColor(processed, contrast: contrast);
+      } else {
+        final w = processed.width;
+        final h = processed.height;
+        final total = w * h;
+        final hist = List<int>.filled(256, 0);
+        final lumValues = List<int>.filled(total, 0);
+
+        var idx = 0;
+        var sum = 0;
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            final lum = processed.getPixel(x, y).r.toInt().clamp(0, 255);
+            lumValues[idx++] = lum;
+            hist[lum]++;
+            sum += lum;
+          }
+        }
+
+        var sumB = 0;
+        var wB = 0;
+        var maxVar = -1.0;
+        var threshold = 128;
+
+        for (var t = 0; t < 256; t++) {
+          wB += hist[t];
+          if (wB == 0) continue;
+          final wF = total - wB;
+          if (wF == 0) break;
+
+          sumB += t * hist[t];
+          final mB = sumB / wB;
+          final mF = (sum - sumB) / wF;
+          final betweenVar = wB * wF * (mB - mF) * (mB - mF);
+          if (betweenVar > maxVar) {
+            maxVar = betweenVar;
+            threshold = t;
+          }
+        }
+
+        var darkCount = 0;
+        for (final lum in lumValues) {
+          if (lum < threshold) darkCount++;
+        }
+        final invert = darkCount > total * 0.55;
+
+        idx = 0;
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            final isDark = lumValues[idx++] < threshold;
+            final black = invert ? !isDark : isDark;
+            final v = black ? 0 : 255;
+            processed.setPixelRgba(x, y, v, v, v, 255);
+          }
+        }
+      }
+
+      final tmpDir = await getTemporaryDirectory();
+      final tag = binary ? 'bin' : 'ctr';
+      final outPath = p.join(
+        tmpDir.path,
+        'disto_prep_${tag}_${DateTime.now().microsecondsSinceEpoch}.jpg',
+      );
+      await File(outPath).writeAsBytes(img.encodeJpg(processed, quality: 92));
+      return _PreprocessResult(outPath);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<_ScreenBands?> _cropScreenBands(String srcPath) async {
     try {
       final file = File(srcPath);
@@ -156,39 +277,68 @@ class DistoOcrProcessor {
       if (screenW <= 100 || screenH <= 60) return null;
 
       final tmpDir = await getTemporaryDirectory();
-      
+
       // 3 horizontal bands for VD (row 1), HA (row 2), HD (row 3)
       final bandH = screenH ~/ 4;
-      
-      String? vdPath;
-      String? haPath;
-      String? hdPath;
+      if (bandH <= 0) return null;
 
-      // VD band (top third of screen)
-      final vdImg = img.copyCrop(oriented, x: screenX, y: screenY + (bandH * 0), width: screenW, height: bandH);
-      final vdFile = File(p.join(tmpDir.path, 'band_vd_${DateTime.now().microsecondsSinceEpoch}.jpg'));
-      await vdFile.writeAsBytes(img.encodeJpg(img.adjustColor(img.grayscale(vdImg), contrast: 1.4), quality: 92));
-      vdPath = vdFile.path;
+      final stamp = DateTime.now().microsecondsSinceEpoch;
 
-      // HA band (middle third of screen)
-      final haImg = img.copyCrop(oriented, x: screenX, y: screenY + (bandH * 1), width: screenW, height: bandH);
-      final haFile = File(p.join(tmpDir.path, 'band_ha_${DateTime.now().microsecondsSinceEpoch}.jpg'));
-      await haFile.writeAsBytes(img.encodeJpg(img.adjustColor(img.grayscale(haImg), contrast: 1.4), quality: 92));
-      haPath = haFile.path;
+      // VD band (top row of screen)
+      final vdImg = img.copyCrop(
+        oriented,
+        x: screenX,
+        y: screenY,
+        width: screenW,
+        height: bandH,
+      );
+      final vdFile = File(p.join(tmpDir.path, 'band_vd_$stamp.jpg'));
+      await vdFile.writeAsBytes(
+        img.encodeJpg(
+          img.adjustColor(img.grayscale(vdImg), contrast: 1.4),
+          quality: 92,
+        ),
+      );
 
-      // HD band (lower third of screen, above MSR bottom row)
-      final hdImg = img.copyCrop(oriented, x: screenX, y: screenY + (bandH * 2), width: screenW, height: bandH);
-      final hdFile = File(p.join(tmpDir.path, 'band_hd_${DateTime.now().microsecondsSinceEpoch}.jpg'));
-      await hdFile.writeAsBytes(img.encodeJpg(img.adjustColor(img.grayscale(hdImg), contrast: 1.4), quality: 92));
-      hdPath = hdFile.path;
+      // HA band (middle row of screen)
+      final haImg = img.copyCrop(
+        oriented,
+        x: screenX,
+        y: screenY + bandH,
+        width: screenW,
+        height: bandH,
+      );
+      final haFile = File(p.join(tmpDir.path, 'band_ha_$stamp.jpg'));
+      await haFile.writeAsBytes(
+        img.encodeJpg(
+          img.adjustColor(img.grayscale(haImg), contrast: 1.4),
+          quality: 92,
+        ),
+      );
 
-      return _ScreenBands(vdPath, haPath, hdPath);
+      // HD band (lower row of screen, above MSR bottom row)
+      final hdImg = img.copyCrop(
+        oriented,
+        x: screenX,
+        y: screenY + (bandH * 2),
+        width: screenW,
+        height: bandH,
+      );
+      final hdFile = File(p.join(tmpDir.path, 'band_hd_$stamp.jpg'));
+      await hdFile.writeAsBytes(
+        img.encodeJpg(
+          img.adjustColor(img.grayscale(hdImg), contrast: 1.4),
+          quality: 92,
+        ),
+      );
+
+      return _ScreenBands(vdFile.path, haFile.path, hdFile.path);
     } catch (_) {
       return null;
     }
   }
 
-  String _extractSingleDistance(RecognizedText res, {required bool isVd}) {
+  String _extractSingleDistance(RecognizedText res) {
     for (final block in res.blocks) {
       for (final line in block.lines) {
         final parsed = _normalizeDistanceValue(line.text);
@@ -433,10 +583,16 @@ class DistoOcrProcessor {
   }
 }
 
+class _ScreenBands {
+  const _ScreenBands(this.vdPath, this.haPath, this.hdPath);
+  final String? vdPath;
+  final String? haPath;
+  final String? hdPath;
+}
+
 class _PreprocessResult {
-  const _PreprocessResult(this.path, this.imageHeight);
+  const _PreprocessResult(this.path);
   final String path;
-  final double imageHeight;
 }
 
 class _OcrLineBox {
