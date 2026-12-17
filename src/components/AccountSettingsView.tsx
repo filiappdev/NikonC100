@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   CloudOff,
+  Download,
   Info,
   LogIn,
   LogOut,
@@ -310,27 +311,59 @@ export function AccountSettingsView({
             <span>Versione applicazione</span>
           </div>
 
-          <div className="flex items-center gap-3 rounded-[14px] border border-[#A8A29E]/35 bg-[#F1EFEA] p-3 dark:border-[#57534E]/45 dark:bg-[#292420]">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#A8A29E]/40 bg-[#171F21] shadow-sm dark:border-[#57534E]/60">
-              {!appIconFailed ? (
-                <img
-                  src="/assets/app-icon.png"
-                  alt="Icona Rilievo Nikon C-100"
-                  referrerPolicy="no-referrer"
-                  onError={() => setAppIconFailed(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <span className="text-xs font-black text-[#EA580C]">C100</span>
-              )}
+          <div className="space-y-3 rounded-[14px] border border-[#A8A29E]/35 bg-[#F1EFEA] p-3 dark:border-[#57534E]/45 dark:bg-[#292420]">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#A8A29E]/40 bg-[#171F21] shadow-sm dark:border-[#57534E]/60">
+                {!appIconFailed ? (
+                  <img
+                    src="/assets/app-icon.png"
+                    alt="Icona Rilievo Nikon C-100"
+                    referrerPolicy="no-referrer"
+                    onError={() => setAppIconFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="text-xs font-black text-[#EA580C]">C100</span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-extrabold tracking-tight">
+                  Rilievo Nikon C-100
+                </p>
+                <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+                  Stazione Totale &amp; Planimetria · v{appVersion}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-extrabold tracking-tight">
-                Rilievo Nikon C-100
-              </p>
-              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                Stazione Totale &amp; Planimetria · v{appVersion}
-              </p>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#A8A29E]/25 pt-2.5 dark:border-[#57534E]/40">
+              <span className="text-[11px] font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                Icona mobile:
+              </span>
+              <a
+                href="/pwa-512x512.png"
+                download="nikon-c100-icon-512x512.png"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] transition-colors hover:bg-[#ECEAE6] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#EA580C] dark:text-[#FB923C]" />
+                <span>PNG 512×512</span>
+              </a>
+              <a
+                href="/app-icon-1024x1024.png"
+                download="nikon-c100-icon-1024x1024.png"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] transition-colors hover:bg-[#ECEAE6] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#EA580C] dark:text-[#FB923C]" />
+                <span>PNG 1024×1024</span>
+              </a>
+              <a
+                href="/icon.svg"
+                download="nikon-c100-icon.svg"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] transition-colors hover:bg-[#ECEAE6] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#EA580C] dark:text-[#FB923C]" />
+                <span>SVG</span>
+              </a>
             </div>
           </div>
 

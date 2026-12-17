@@ -1,11 +1,11 @@
 {
-    "name": "rilievo_disto",
-    "short_name": "rilievo_disto",
+    "name": "Rilievo Nikon C-100",
+    "short_name": "Nikon C-100",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#171F21",
+    "theme_color": "#171F21",
+    "description": "App per rilievi con stazione totale Nikon C-100: OCR automatico, planimetria ed export Excel/CAD.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
