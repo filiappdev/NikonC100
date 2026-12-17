@@ -49,6 +49,7 @@ export function AccountSettingsView({
   onClose,
 }: AccountSettingsViewProps) {
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [appIconFailed, setAppIconFailed] = useState(false);
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -309,10 +310,34 @@ export function AccountSettingsView({
             <span>Versione applicazione</span>
           </div>
 
+          <div className="flex items-center gap-3 rounded-[14px] border border-[#A8A29E]/35 bg-[#F1EFEA] p-3 dark:border-[#57534E]/45 dark:bg-[#292420]">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#A8A29E]/40 bg-[#171F21] shadow-sm dark:border-[#57534E]/60">
+              {!appIconFailed ? (
+                <img
+                  src="/assets/app-icon.png"
+                  alt="Icona Rilievo Nikon C-100"
+                  referrerPolicy="no-referrer"
+                  onError={() => setAppIconFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-xs font-black text-[#EA580C]">C100</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-extrabold tracking-tight">
+                Rilievo Nikon C-100
+              </p>
+              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+                Stazione Totale &amp; Planimetria · v{appVersion}
+              </p>
+            </div>
+          </div>
+
           <dl className="divide-y divide-[#A8A29E]/25 rounded-[14px] border border-[#A8A29E]/35 bg-[#F1EFEA] px-3.5 text-xs dark:divide-[#57534E]/40 dark:border-[#57534E]/45 dark:bg-[#292420]">
             <div className="flex items-center justify-between gap-3 py-2.5">
               <dt className="text-[#57534E] dark:text-[#A8A29E]">Applicazione</dt>
-              <dd className="font-bold">Rilievo Disto</dd>
+              <dd className="font-bold">Rilievo Nikon C-100</dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2.5">
               <dt className="text-[#57534E] dark:text-[#A8A29E]">Versione</dt>
