@@ -16,6 +16,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { isFirebaseConfigured } from '../firebase';
 import { DistoModel, PhotoSource } from '../types/survey';
+import { assetUrl } from '../utils/assetUrl';
 import { HeaderUserProfile } from './SurveyHeader';
 
 interface AccountSettingsViewProps {
@@ -316,7 +317,7 @@ export function AccountSettingsView({
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#A8A29E]/40 bg-[#F4F3EF] shadow-sm dark:border-[#57534E]/60">
                 {!appIconFailed ? (
                   <img
-                    src="/assets/app-icon.png"
+                    src={assetUrl('/assets/app-icon.png')}
                     alt="Icona Rilievo Nikon C-100"
                     referrerPolicy="no-referrer"
                     onError={() => setAppIconFailed(true)}
@@ -341,7 +342,7 @@ export function AccountSettingsView({
                 Icona mobile:
               </span>
               <a
-                href="/pwa-512x512.png"
+                href={assetUrl('/pwa-512x512.png')}
                 download="nikon-c100-icon-512x512.png"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] transition-colors hover:bg-[#ECEAE6] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
               >
@@ -349,7 +350,7 @@ export function AccountSettingsView({
                 <span>PNG 512×512</span>
               </a>
               <a
-                href="/app-icon-1024x1024.png"
+                href={assetUrl('/app-icon-1024x1024.png')}
                 download="nikon-c100-icon-1024x1024.png"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] transition-colors hover:bg-[#ECEAE6] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
               >
@@ -357,7 +358,7 @@ export function AccountSettingsView({
                 <span>PNG 1024×1024</span>
               </a>
               <a
-                href="/icon.svg"
+                href={assetUrl('/icon.svg')}
                 download="nikon-c100-icon.svg"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] transition-colors hover:bg-[#ECEAE6] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
               >

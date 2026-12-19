@@ -1,7 +1,8 @@
 import { CrosshairParams } from '../types/survey';
+import { assetUrl } from '../utils/assetUrl';
 import { loadImage } from './imageUtils';
 
-export const CROSSHAIR_RETICLE_ASSET = '/assets/aistudio/image_35a7e8e8.png';
+export const CROSSHAIR_RETICLE_ASSET = assetUrl('/assets/aistudio/image_35a7e8e8.png');
 const DISTO_RED_HEX = '#DC2626';
 
 let cachedReticleCanvas: HTMLCanvasElement | null = null;

@@ -27,6 +27,7 @@ import {
   ProjectStatus,
   SurveyStation,
 } from '../types/survey';
+import { assetUrl } from '../utils/assetUrl';
 
 export interface HeaderUserProfile {
   email: string | null;
@@ -153,7 +154,7 @@ export function SurveyHeader({
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-[17px]">
           {!heroImgFailed && (
             <img
-              src="/assets/img_hero_survey.jpg"
+              src={assetUrl('/assets/img_hero_survey.jpg')}
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
@@ -176,7 +177,7 @@ export function SurveyHeader({
                   <div className="flex h-7 w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
                     {!nikonImgFailed ? (
                       <img
-                        src="/assets/aistudio/image_7b55822c.png"
+                        src={assetUrl('/assets/aistudio/image_7b55822c.png')}
                         alt="Nikon"
                         onError={() => setNikonImgFailed(true)}
                         className="h-auto w-full object-contain"
@@ -191,7 +192,7 @@ export function SurveyHeader({
                   <div className="flex h-7 w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
                     {!c100ImgFailed ? (
                       <img
-                        src="/assets/aistudio/image_905ea4cd.png"
+                        src={assetUrl('/assets/aistudio/image_905ea4cd.png')}
                         alt="C-100"
                         onError={() => setC100ImgFailed(true)}
                         className="h-full w-full scale-[1.24] object-cover sm:scale-[1.18]"
@@ -212,11 +213,11 @@ export function SurveyHeader({
               {/* Instrument Figurine / Thumbnail in Station Box */}
               <div
                 className="flex h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
-                onClick={() => onPreviewPhoto('/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png', 'Stazione Totale Nikon C-100')}
+                onClick={() => onPreviewPhoto(assetUrl('/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png'), 'Stazione Totale Nikon C-100')}
                 title="Tocca per ingrandire figurina Nikon C-100"
               >
                 <img
-                  src="/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png"
+                  src={assetUrl('/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png')}
                   alt="Nikon C-100 Figurina"
                   className="h-full w-full object-cover"
                 />
@@ -225,11 +226,11 @@ export function SurveyHeader({
               {/* Filmec Engineering FE Cube Logo Badge */}
               <div
                 className="flex h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
-                onClick={() => onPreviewPhoto('/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg', 'Filmec Engineering - Reparto Nuove Esperienze')}
+                onClick={() => onPreviewPhoto(assetUrl('/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg'), 'Filmec Engineering - Reparto Nuove Esperienze')}
                 title="Tocca per ingrandire logo Filmec Engineering"
               >
                 <img
-                  src="/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg"
+                  src={assetUrl('/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg')}
                   alt="Filmec Engineering Logo"
                   className="h-full w-full object-cover"
                 />

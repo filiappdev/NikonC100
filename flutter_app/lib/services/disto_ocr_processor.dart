@@ -251,10 +251,10 @@ class DistoOcrProcessor {
     double ratio = 0.87,
     int targetW = 960,
   }) {
-    final safeX = rx.clamp(0, math.max(0, src.width - 1));
-    final safeY = ry.clamp(0, math.max(0, src.height - 1));
-    final safeW = rw.clamp(1, src.width - safeX);
-    final safeH = rh.clamp(1, src.height - safeY);
+    final safeX = rx.clamp(0, math.max(0, src.width - 1)).toInt();
+    final safeY = ry.clamp(0, math.max(0, src.height - 1)).toInt();
+    final safeW = rw.clamp(1, src.width - safeX).toInt();
+    final safeH = rh.clamp(1, src.height - safeY).toInt();
 
     final cropped = (safeX == 0 &&
             safeY == 0 &&
@@ -901,8 +901,8 @@ class DistoOcrProcessor {
       final stamp = DateTime.now().microsecondsSinceEpoch;
 
       Future<String> writeBand(double topPct, double bottomPct, String tag) async {
-        final cropY = (h * topPct).floor().clamp(0, math.max(0, h - 1));
-        final cropH = ((h * (bottomPct - topPct)).ceil()).clamp(1, h - cropY);
+        final cropY = (h * topPct).floor().clamp(0, math.max(0, h - 1)).toInt();
+        final cropH = ((h * (bottomPct - topPct)).ceil()).clamp(1, h - cropY).toInt();
         final lcd = _buildAdaptiveBinaryFromRegion(
           oriented,
           0,

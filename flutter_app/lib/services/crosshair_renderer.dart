@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
 import '../models/survey_models.dart';
@@ -239,10 +239,10 @@ void _drawMapPinShape(
   final center = Offset(cx, cy - radius);
 
   final shadowPath = Path()..addOval(Rect.fromCircle(center: center, radius: radius));
-  canvas.drawShadow(shadowPath, Colors.black.withValues(alpha: 0.45), 3.0, false);
+  canvas.drawShadow(shadowPath, const Color(0xFF000000).withValues(alpha: 0.45), 3.0, false);
 
   final whitePaint = Paint()
-    ..color = Colors.white
+    ..color = const Color(0xFFFFFFFF)
     ..style = PaintingStyle.fill;
   canvas.drawCircle(center, radius, whitePaint);
 
@@ -315,7 +315,7 @@ void _drawElevationSymbol(
   canvas.drawPath(
     triPath,
     Paint()
-      ..color = Colors.white
+      ..color = const Color(0xFFFFFFFF)
       ..style = PaintingStyle.fill,
   );
 
@@ -368,7 +368,7 @@ void drawPlanMarkerOnCanvas(
   if (isSecondary) {
     canvas.saveLayer(
       Rect.fromLTWH(0, 0, w, h),
-      Paint()..color = Colors.white.withValues(alpha: 0.85),
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.85),
     );
   } else {
     canvas.save();
@@ -468,7 +468,7 @@ void drawPlanMarkerOnCanvas(
     canvas.drawRRect(
       rrect,
       Paint()
-        ..color = Colors.white.withValues(alpha: isSecondary ? 0.90 : 0.97)
+        ..color = const Color(0xFFFFFFFF).withValues(alpha: isSecondary ? 0.90 : 0.97)
         ..style = PaintingStyle.fill,
     );
     canvas.drawRRect(

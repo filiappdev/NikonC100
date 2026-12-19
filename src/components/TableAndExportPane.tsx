@@ -23,6 +23,7 @@ import {
   SurveyPoint,
   SurveyStation,
 } from '../types/survey';
+import { assetUrl } from '../utils/assetUrl';
 
 interface TableAndExportPaneProps {
   points: SurveyPoint[];
@@ -210,7 +211,7 @@ export function TableAndExportPane({
             <div className="flex flex-col items-center justify-center px-3 py-6 text-center">
               {!emptyImgFailed ? (
                 <img
-                  src="/assets/img_empty_survey.jpg"
+                  src={assetUrl('/assets/img_empty_survey.jpg')}
                   alt="Illustrazione distanziometro laser e planimetria"
                   referrerPolicy="no-referrer"
                   onError={() => setEmptyImgFailed(true)}
