@@ -105,94 +105,74 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   }
 
   Future<String> _cropToLcdGuide(Uint8List rawBytes) async {
+    var bytesToSave = rawBytes;
     try {
-      if (_previewSize.width <= 0 || _previewSize.height <= 0) {
-        return writeMediaBytes(
-          rawBytes,
-          prefix: 'nikon_lcd',
-          ext: 'jpg',
-          temporary: true,
-        );
-      }
-      final decoded = img.decodeImage(rawBytes);
-      if (decoded == null) {
-        return writeMediaBytes(
-          rawBytes,
-          prefix: 'nikon_lcd',
-          ext: 'jpg',
-          temporary: true,
-        );
-      }
-      final oriented = img.bakeOrientation(decoded);
-      final iw = oriented.width.toDouble();
-      final ih = oriented.height.toDouble();
-      final vw = _previewSize.width;
-      final vh = _previewSize.height;
+      if (_previewSize.width > 0 && _previewSize.height > 0) {
+        final decoded = img.decodeImage(rawBytes);
+        if (decoded != null) {
+          final oriented = img.bakeOrientation(decoded);
+          final iw = oriented.width.toDouble();
+          final ih = oriented.height.toDouble();
+          final vw = _previewSize.width;
+          final vh = _previewSize.height;
 
-      // Mirror _LcdGuidePainter's exact 16:7.5 centered rectangle
-      const targetRatio = 16.0 / 7.5;
-      var boxW = vw * 0.88;
-      var boxH = boxW / targetRatio;
-      if (boxH > vh * 0.65) {
-        boxH = vh * 0.65;
-        boxW = boxH * targetRatio;
-      }
-      final left = (vw - boxW) / 2.0;
-      final top = (vh - boxH) / 2.0;
+          // Mirror _LcdGuidePainter's exact 16:7.5 centered rectangle
+          const targetRatio = 16.0 / 7.5;
+          var boxW = vw * 0.88;
+          var boxH = boxW / targetRatio;
+          if (boxH > vh * 0.65) {
+            boxH = vh * 0.65;
+            boxW = boxH * targetRatio;
+          }
+          final left = (vw - boxW) / 2.0;
+          final top = (vh - boxH) / 2.0;
 
-      // Map view coordinates to source image coordinates with generous 4% pad
-      final viewAspect = vw / vh;
-      final imgAspect = iw / ih;
-      double sx, sy, sw, sh;
-      if (imgAspect > viewAspect) {
-        final scale = ih / vh;
-        final drawW = vw * scale;
-        final offX = (iw - drawW) / 2.0;
-        sx = offX + left * scale;
-        sy = top * scale;
-        sw = boxW * scale;
-        sh = boxH * scale;
-      } else {
-        final scale = iw / vw;
-        final drawH = vh * scale;
-        final offY = (ih - drawH) / 2.0;
-        sx = left * scale;
-        sy = offY + top * scale;
-        sw = boxW * scale;
-        sh = boxH * scale;
-      }
+          // Map view coordinates to source image coordinates with generous 4% pad
+          final viewAspect = vw / vh;
+          final imgAspect = iw / ih;
+          double sx, sy, sw, sh;
+          if (imgAspect > viewAspect) {
+            final scale = ih / vh;
+            final drawW = vw * scale;
+            final offX = (iw - drawW) / 2.0;
+            sx = offX + left * scale;
+            sy = top * scale;
+            sw = boxW * scale;
+            sh = boxH * scale;
+          } else {
+            final scale = iw / vw;
+            final drawH = vh * scale;
+            final offY = (ih - drawH) / 2.0;
+            sx = left * scale;
+            sy = offY + top * scale;
+            sw = boxW * scale;
+            sh = boxH * scale;
+          }
 
-      final padX = sw * 0.04;
-      final padY = sh * 0.06;
-      final rx = (sx - padX).floor().clamp(0, oriented.width - 1);
-      final ry = (sy - padY).floor().clamp(0, oriented.height - 1);
-      final rw = (sw + padX * 2).ceil().clamp(1, oriented.width - rx);
-      final rh = (sh + padY * 2).ceil().clamp(1, oriented.height - ry);
+          final padX = sw * 0.04;
+          final padY = sh * 0.06;
+          final rx = (sx - padX).floor().clamp(0, oriented.width - 1);
+          final ry = (sy - padY).floor().clamp(0, oriented.height - 1);
+          final rw = (sw + padX * 2).ceil().clamp(1, oriented.width - rx);
+          final rh = (sh + padY * 2).ceil().clamp(1, oriented.height - ry);
 
-      if (rw < 120 || rh < 60) {
-        return writeMediaBytes(
-          rawBytes,
-          prefix: 'nikon_lcd',
-          ext: 'jpg',
-          temporary: true,
-        );
+          if (rw >= 120 && rh >= 60) {
+            final cropped =
+                img.copyCrop(oriented, x: rx, y: ry, width: rw, height: rh);
+            bytesToSave = Uint8List.fromList(img.encodeJpg(cropped, quality: 94));
+          }
+        }
       }
-      final cropped = img.copyCrop(oriented, x: rx, y: ry, width: rw, height: rh);
-      final jpgBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 94));
-      return writeMediaBytes(
-        jpgBytes,
-        prefix: 'nikon_lcd',
-        ext: 'jpg',
-        temporary: true,
-      );
     } catch (_) {
-      return writeMediaBytes(
-        rawBytes,
-        prefix: 'nikon_lcd',
-        ext: 'jpg',
-        temporary: true,
-      );
+      bytesToSave = rawBytes;
     }
+
+    return writeMediaBytes(
+      bytesToSave,
+      prefix: 'nikon_lcd',
+      ext: 'jpg',
+      temporary: true,
+    );
   }
 
   Future<void> _takePhoto() async {
