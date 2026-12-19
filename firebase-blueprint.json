@@ -57,9 +57,21 @@
           "type": "string",
           "maxLength": 32
         },
+        "stationName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "stationHeight": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "localId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "stations": {
           "type": "array",
-          "description": "Dynamic list of survey stations (name and instrument height in meters), max 20 entries."
+          "description": "Dynamic list of survey stations (name, height, groundElevation, planIndex, planParams), max 20 entries."
         },
         "distoModel": {
           "type": "string",
@@ -164,7 +176,7 @@
         },
         "planIndex": {
           "type": "number",
-          "description": "Assigned floor plan index (1 or 2)."
+          "description": "Assigned floor plan index (1 to 20)."
         },
         "planParams": {
           "type": "object",
@@ -261,9 +273,17 @@
           "type": "string",
           "maxLength": 32
         },
+        "stationName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "stationHeight": {
+          "type": "string",
+          "maxLength": 32
+        },
         "stations": {
           "type": "array",
-          "description": "Dynamic list of survey stations (name and instrument height in meters), max 20 entries."
+          "description": "Dynamic list of survey stations (name, height, groundElevation, planIndex, planParams), max 20 entries."
         },
         "distoModel": {
           "type": "string",
@@ -272,7 +292,7 @@
         },
         "themePreference": {
           "type": "string",
-          "enum": ["system", "light", "dark"],
+          "enum": ["system", "light", "dark", "SYSTEM", "LIGHT", "DARK"],
           "maxLength": 16
         },
         "isDarkTheme": {

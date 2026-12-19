@@ -53,9 +53,10 @@ service cloud.firestore {
           'createdAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'ownerId', 'projectId', 'projectTitle', 'surveyDateTime',
+          'ownerId', 'projectId', 'localId', 'projectTitle', 'surveyDateTime',
           'startCoordinates', 'instrumentHeight',
           'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stationName', 'stationHeight',
           'stations',
           'distoModel', 'status', 'createdAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
         ]) &&
@@ -64,6 +65,7 @@ service cloud.firestore {
         data.ownerId == request.auth.uid &&
         isValidId(data.projectId) &&
         data.projectId == pathProjectId &&
+        (!('localId' in data) || (data.localId is string && data.localId.size() <= 128)) &&
         data.projectTitle is string && data.projectTitle.size() <= 160 &&
         data.surveyDateTime is string && data.surveyDateTime.size() <= 64 &&
         data.startCoordinates is string && data.startCoordinates.size() <= 96 &&
@@ -74,6 +76,8 @@ service cloud.firestore {
         (!('station2Height' in data) || (data.station2Height is string && data.station2Height.size() <= 32)) &&
         (!('station3' in data) || (data.station3 is string && data.station3.size() <= 160)) &&
         (!('station3Height' in data) || (data.station3Height is string && data.station3Height.size() <= 32)) &&
+        (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 160)) &&
+        (!('stationHeight' in data) || (data.stationHeight is string && data.stationHeight.size() <= 32)) &&
         (!('stations' in data) || (data.stations is list && data.stations.size() >= 1 && data.stations.size() <= 20 && isValidStation(data.stations[0]))) &&
         data.distoModel is string && data.distoModel.size() <= 16 &&
         data.distoModel in ['CLASSIC', 'D5'] &&
@@ -128,6 +132,7 @@ service cloud.firestore {
           'ownerId', 'activeProjectId', 'projectTitle', 'surveyDateTime',
           'startCoordinates', 'instrumentHeight',
           'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stationName', 'stationHeight',
           'stations',
           'distoModel', 'themePreference', 'isDarkTheme', 'updatedAt'
         ]) &&
@@ -145,10 +150,12 @@ service cloud.firestore {
         (!('station2Height' in data) || (data.station2Height is string && data.station2Height.size() <= 32)) &&
         (!('station3' in data) || (data.station3 is string && data.station3.size() <= 160)) &&
         (!('station3Height' in data) || (data.station3Height is string && data.station3Height.size() <= 32)) &&
+        (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 160)) &&
+        (!('stationHeight' in data) || (data.stationHeight is string && data.stationHeight.size() <= 32)) &&
         (!('stations' in data) || (data.stations is list && data.stations.size() >= 1 && data.stations.size() <= 20 && isValidStation(data.stations[0]))) &&
         data.distoModel is string && data.distoModel.size() <= 16 &&
         data.distoModel in ['CLASSIC', 'D5'] &&
-        (!('themePreference' in data) || (data.themePreference is string && data.themePreference.size() <= 16 && data.themePreference in ['system', 'light', 'dark'])) &&
+        (!('themePreference' in data) || (data.themePreference is string && data.themePreference.size() <= 16 && data.themePreference in ['system', 'light', 'dark', 'SYSTEM', 'LIGHT', 'DARK'])) &&
         data.isDarkTheme is bool &&
         data.updatedAt is timestamp;
     }
@@ -164,13 +171,15 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
         isValidId(projectId) &&
         isValidSurveyProject(incoming(), userId, projectId) &&
-        incoming().ownerId == existing().ownerId &&
-        incoming().projectId == existing().projectId &&
-        incoming().createdAt == existing().createdAt &&
+        (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId) &&
+        (!('projectId' in existing()) || incoming().projectId == existing().projectId) &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerId', 'projectId', 'localId',
           'projectTitle', 'surveyDateTime', 'startCoordinates', 'instrumentHeight',
           'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stationName', 'stationHeight',
           'stations',
           'distoModel', 'status', 'updatedAtMillis', 'updatedAt'
         ]);
@@ -211,12 +220,13 @@ service cloud.firestore {
         isValidId(settingId) &&
         settingId == 'preferences' &&
         isValidSurveySettings(incoming(), userId) &&
-        incoming().ownerId == existing().ownerId &&
+        (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId) &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'activeProjectId', 'projectTitle', 'surveyDateTime',
+          'ownerId', 'activeProjectId', 'projectTitle', 'surveyDateTime',
           'startCoordinates', 'instrumentHeight',
           'station1', 'station1Height', 'station2', 'station2Height', 'station3', 'station3Height',
+          'stationName', 'stationHeight',
           'stations',
           'distoModel', 'themePreference', 'isDarkTheme', 'updatedAt'
         ]);

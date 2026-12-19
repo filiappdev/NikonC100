@@ -246,23 +246,37 @@ function clampCrosshairParams(p: CrosshairParams): CrosshairParams {
   };
 }
 
-function sanitizeStr(val: string, maxLen: number): string {
-  return val.slice(0, maxLen);
+function sanitizeStr(val: unknown, maxLen: number): string {
+  return (typeof val === 'string' ? val : String(val ?? '')).slice(0, maxLen);
 }
 
-function sanitizeSafeId(val: string, fallback = 'proj_initial'): string {
-  const clean = val.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+function sanitizeSafeId(val: unknown, fallback = 'proj_initial'): string {
+  const raw = typeof val === 'string' ? val : String(val ?? '');
+  const clean = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
   return clean || fallback;
 }
 
+function sanitizeDistoModel(val: unknown): DistoModel {
+  return val === 'D5' ? 'D5' : 'CLASSIC';
+}
+
+function sanitizeProjectStatus(val: unknown): ProjectStatus {
+  return val === 'CLOSED' ? 'CLOSED' : 'ACTIVE';
+}
+
+function sanitizeNonNegInt(val: unknown, fallback: number): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback;
+}
+
 function sanitizeStations(stations: SurveyStation[] | undefined): SurveyStation[] {
-  const list = stations && stations.length > 0 ? stations : [{ name: '', height: '' }];
+  const list = Array.isArray(stations) && stations.length > 0 ? stations : [{ name: '', height: '' }];
   return list.slice(0, 20).map((st) => ({
-    name: sanitizeStr(st.name ?? '', 160),
-    height: sanitizeStr(st.height ?? '', 32),
-    groundElevation: sanitizeStr(st.groundElevation ?? '', 32),
-    planIndex: normalizePlanIndex(st.planIndex),
-    planParams: st.planParams ? clampCrosshairParams(st.planParams) : null,
+    name: sanitizeStr(st?.name ?? '', 160),
+    height: sanitizeStr(st?.height ?? '', 32),
+    groundElevation: sanitizeStr(st?.groundElevation ?? '', 32),
+    planIndex: normalizePlanIndex(st?.planIndex),
+    planParams: st?.planParams ? clampCrosshairParams(st.planParams) : null,
   }));
 }
 
@@ -319,20 +333,36 @@ export async function saveOrUpdateCloudProject(
   const safeProjId = sanitizeSafeId(project.id);
   const path = `users/${uid}/projects/${safeProjId}`;
   const cleanStations = sanitizeStations(project.stations);
+  const cleanDistoModel = sanitizeDistoModel(project.distoModel);
+  const cleanStatus = sanitizeProjectStatus(project.status);
+  const now = Date.now();
+  const createdAtMillis = sanitizeNonNegInt(project.createdAtMillis, now);
+  const updatedAtMillis = sanitizeNonNegInt(project.updatedAtMillis, now);
   try {
     const ref = doc(db, path);
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      await updateDoc(ref, {
+      const existingData = snap.data();
+      const updatePayload: Record<string, unknown> = {
         projectTitle: sanitizeStr(project.projectTitle, 160),
         surveyDateTime: sanitizeStr(project.surveyDateTime, 64),
         startCoordinates: sanitizeStr(project.startCoordinates, 96),
         stations: cleanStations,
-        distoModel: project.distoModel,
-        status: project.status,
-        updatedAtMillis: Math.max(0, Math.round(project.updatedAtMillis)),
+        distoModel: cleanDistoModel,
+        status: cleanStatus,
+        updatedAtMillis,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (!existingData?.ownerId) {
+        updatePayload.ownerId = uid;
+      }
+      if (!existingData?.projectId) {
+        updatePayload.projectId = safeProjId;
+      }
+      if (!existingData?.createdAt) {
+        updatePayload.createdAt = serverTimestamp();
+      }
+      await updateDoc(ref, updatePayload);
     } else {
       await setDoc(ref, {
         ownerId: uid,
@@ -341,10 +371,10 @@ export async function saveOrUpdateCloudProject(
         surveyDateTime: sanitizeStr(project.surveyDateTime, 64),
         startCoordinates: sanitizeStr(project.startCoordinates, 96),
         stations: cleanStations,
-        distoModel: project.distoModel,
-        status: project.status,
-        createdAtMillis: Math.max(0, Math.round(project.createdAtMillis)),
-        updatedAtMillis: Math.max(0, Math.round(project.updatedAtMillis)),
+        distoModel: cleanDistoModel,
+        status: cleanStatus,
+        createdAtMillis,
+        updatedAtMillis,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -443,15 +473,17 @@ export async function saveCloudSurveyPoint(
   point: SurveyPoint,
 ): Promise<void> {
   if (!db || !(await waitForFirestoreReachable())) return;
-  const docId = pointDocId(point.id);
+  const localId = sanitizeNonNegInt(point.id, 0);
+  const timestampMillis = Math.max(1, sanitizeNonNegInt(point.timestampMillis, Date.now()));
+  const docId = pointDocId(localId);
   const path = `users/${uid}/surveyPoints/${docId}`;
   try {
     await setDoc(doc(db, path), {
       ownerId: uid,
       projectId: sanitizeSafeId(point.projectId),
-      localId: point.id,
-      timestampMillis: point.timestampMillis,
-      distoModel: point.distoModel,
+      localId,
+      timestampMillis,
+      distoModel: sanitizeDistoModel(point.distoModel),
       measure: sanitizeStr(point.hd || point.measure, 32),
       ha: sanitizeStr(point.ha, 32),
       hd: sanitizeStr(point.hd, 32),
@@ -478,12 +510,12 @@ export async function updateCloudSurveyPoint(
   point: SurveyPoint,
 ): Promise<void> {
   if (!db || !(await waitForFirestoreReachable())) return;
-  const docId = pointDocId(point.id);
+  const docId = pointDocId(sanitizeNonNegInt(point.id, 0));
   const path = `users/${uid}/surveyPoints/${docId}`;
   try {
     await updateDoc(doc(db, path), {
       projectId: sanitizeSafeId(point.projectId),
-      distoModel: point.distoModel,
+      distoModel: sanitizeDistoModel(point.distoModel),
       measure: sanitizeStr(point.hd || point.measure, 32),
       ha: sanitizeStr(point.ha, 32),
       hd: sanitizeStr(point.hd, 32),
@@ -577,13 +609,14 @@ export async function saveCloudSettings(
       ? sanitizeSafeId(settings.activeProjectId)
       : undefined;
     const cleanStations = sanitizeStations(settings.stations);
+    const cleanDistoModel = sanitizeDistoModel(settings.distoModel);
     const payload: Record<string, unknown> = {
       ownerId: uid,
       projectTitle: sanitizeStr(settings.projectTitle, 160),
       surveyDateTime: sanitizeStr(settings.surveyDateTime, 64),
       startCoordinates: sanitizeStr(settings.startCoordinates, 96),
       stations: cleanStations,
-      distoModel: settings.distoModel,
+      distoModel: cleanDistoModel,
       isDarkTheme: Boolean(settings.isDarkTheme),
       updatedAt: serverTimestamp(),
     };
@@ -591,6 +624,7 @@ export async function saveCloudSettings(
       payload.activeProjectId = activeProjectId;
     }
     if (existingSnap.exists()) {
+      const existingData = existingSnap.data();
       const updatePayload: Record<string, unknown> = {
         projectTitle: payload.projectTitle,
         surveyDateTime: payload.surveyDateTime,
@@ -600,6 +634,9 @@ export async function saveCloudSettings(
         isDarkTheme: payload.isDarkTheme,
         updatedAt: serverTimestamp(),
       };
+      if (!existingData?.ownerId) {
+        updatePayload.ownerId = uid;
+      }
       if (activeProjectId) {
         updatePayload.activeProjectId = activeProjectId;
       }

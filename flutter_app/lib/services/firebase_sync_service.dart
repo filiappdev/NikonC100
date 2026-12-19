@@ -293,6 +293,7 @@ class FirebaseSyncService {
             .map((s) => s.copyWith(
                   name: _clip(s.name, 160),
                   height: _clip(s.height, 32),
+                  groundElevation: _clip(s.groundElevation, 32),
                   planParams: s.planParams != null
                       ? _clampParams(s.planParams!)
                       : null,
@@ -485,6 +486,7 @@ class FirebaseSyncService {
             .map((s) => s.copyWith(
                   name: _clip(s.name, 160),
                   height: _clip(s.height, 32),
+                  groundElevation: _clip(s.groundElevation, 32),
                   planParams: s.planParams != null
                       ? _clampParams(s.planParams!)
                       : null,
