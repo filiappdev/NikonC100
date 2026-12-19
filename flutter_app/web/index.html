@@ -1,46 +1,172 @@
 <!DOCTYPE html>
-<html>
+<html lang="it">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="App per rilievi topografici con stazione totale Nikon C-100: OCR automatico, planimetrie con pin blu/rossi ed export XLSX, DXF, CSV e ZIP.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="rilievo_disto">
+  <meta name="apple-mobile-web-app-title" content="Rilievo Nikon C-100">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>rilievo_disto</title>
+  <title>Rilievo Nikon C-100 · Stazione Totale</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <script>
+    (function () {
+      const DB_NAME = 'rilievo_nikon_media_db';
+      const STORE_NAME = 'photos';
+      let dbPromise = null;
+      let tesseractWorkerPromise = null;
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+      function openMediaDb() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise(function (resolve, reject) {
+          if (typeof indexedDB === 'undefined') {
+            resolve(null);
+            return;
+          }
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = function () {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = function () { resolve(req.result); };
+          req.onerror = function () { resolve(null); };
+        });
+        return dbPromise;
+      }
+
+      window.rilievoIdbLoadAll = async function () {
+        try {
+          const db = await openMediaDb();
+          if (!db) return [];
+          return await new Promise(function (resolve) {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const req = store.getAll();
+            req.onsuccess = function () {
+              const rows = Array.isArray(req.result) ? req.result : [];
+              resolve(rows.map(function (r) {
+                return {
+                  key: String(r.key || ''),
+                  bytes: r.bytes instanceof Uint8Array ? r.bytes : new Uint8Array(r.bytes || [])
+                };
+              }));
+            };
+            req.onerror = function () { resolve([]); };
+          });
+        } catch (_) {
+          return [];
+        }
+      };
+
+      window.rilievoIdbPut = async function (key, bytes) {
+        try {
+          const db = await openMediaDb();
+          if (!db) return;
+          await new Promise(function (resolve) {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put({
+              key: String(key),
+              bytes: new Uint8Array(bytes)
+            });
+            tx.oncomplete = function () { resolve(); };
+            tx.onerror = function () { resolve(); };
+          });
+        } catch (_) {}
+      };
+
+      window.rilievoIdbDelete = async function (key) {
+        try {
+          const db = await openMediaDb();
+          if (!db) return;
+          await new Promise(function (resolve) {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(String(key));
+            tx.oncomplete = function () { resolve(); };
+            tx.onerror = function () { resolve(); };
+          });
+        } catch (_) {}
+      };
+
+      window.rilievoDownloadFile = function (filename, mimeType, bytes) {
+        const blob = new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename || 'rilievo_export';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      };
+
+      function loadTesseractScript() {
+        if (window.Tesseract) return Promise.resolve(window.Tesseract);
+        return new Promise(function (resolve, reject) {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@6/dist/tesseract.min.js';
+          script.async = true;
+          script.onload = function () { resolve(window.Tesseract); };
+          script.onerror = function () { reject(new Error('Tesseract load failed')); };
+          document.head.appendChild(script);
+        });
+      }
+
+      async function getTesseractWorker() {
+        if (tesseractWorkerPromise) return tesseractWorkerPromise;
+        tesseractWorkerPromise = (async function () {
+          const Tesseract = await loadTesseractScript();
+          if (!Tesseract || typeof Tesseract.createWorker !== 'function') {
+            return null;
+          }
+          return await Tesseract.createWorker('eng');
+        })().catch(function () {
+          tesseractWorkerPromise = null;
+          return null;
+        });
+        return tesseractWorkerPromise;
+      }
+
+      window.rilievoRunOcr = async function (bytes) {
+        try {
+          const worker = await getTesseractWorker();
+          if (!worker) return { fullText: '', lines: [] };
+          const blob = new Blob([bytes], { type: 'image/png' });
+          const res = await worker.recognize(blob);
+          const data = (res && res.data) || {};
+          const rawLines = Array.isArray(data.lines) ? data.lines : [];
+          const lines = rawLines.map(function (l) {
+            const bbox = l.bbox || {};
+            const y0 = Number(bbox.y0 || 0);
+            const y1 = Number(bbox.y1 || y0);
+            return {
+              text: String(l.text || '').trim(),
+              centerY: (y0 + y1) / 2.0
+            };
+          }).filter(function (l) { return l.text.length > 0; });
+          return {
+            fullText: String(data.text || ''),
+            lines: lines
+          };
+        } catch (_) {
+          return { fullText: '', lines: [] };
+        }
+      };
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

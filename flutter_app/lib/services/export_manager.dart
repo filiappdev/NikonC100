@@ -1,13 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/survey_models.dart';
+import '../platform/export_saver.dart';
+import '../platform/export_types.dart';
+import '../platform/media_store.dart';
 import 'crosshair_renderer.dart';
 import 'dxf_writer.dart';
 import 'survey_geometry.dart';
@@ -17,7 +16,6 @@ class AnnotatedPlanimetriaFile {
   const AnnotatedPlanimetriaFile({
     required this.planIndex,
     required this.filename,
-    required this.file,
     required this.bytes,
     required this.widthPx,
     required this.heightPx,
@@ -25,7 +23,6 @@ class AnnotatedPlanimetriaFile {
 
   final int planIndex;
   final String filename;
-  final File file;
   final Uint8List bytes;
   final int widthPx;
   final int heightPx;
@@ -84,11 +81,6 @@ class ExportManager {
     String? plan1ImgPath,
     String? plan2ImgPath,
   }) async {
-    final tempDir = await getTemporaryDirectory();
-    final exportsDir = Directory(p.join(tempDir.path, 'exports'));
-    if (!await exportsDir.exists()) {
-      await exportsDir.create(recursive: true);
-    }
     final baseName = sanitizeName(projectTitle);
     final geometry = computeSurveyGeometry(points, stations);
     final results = <AnnotatedPlanimetriaFile>[];
@@ -142,13 +134,10 @@ class ExportManager {
       final h = decoded?.height ?? 620;
 
       final filename = '${baseName}_planimetria_$planNumber.jpg';
-      final outFile = File(p.join(exportsDir.path, filename));
-      await outFile.writeAsBytes(jpgBytes, flush: true);
       results.add(
         AnnotatedPlanimetriaFile(
           planIndex: planNumber,
           filename: filename,
-          file: outFile,
           bytes: jpgBytes,
           widthPx: w,
           heightPx: h,
@@ -159,7 +148,7 @@ class ExportManager {
     return results;
   }
 
-  Future<List<File>> generateExportFiles({
+  Future<List<ExportOutputFile>> generateExportFiles({
     required List<SurveyPoint> points,
     required List<SurveyStation> stations,
     required String projectTitle,
@@ -169,21 +158,21 @@ class ExportManager {
     String? plan1ImgPath,
     String? plan2ImgPath,
   }) async {
-    final tempDir = await getTemporaryDirectory();
-    final exportsDir = Directory(p.join(tempDir.path, 'exports'));
-    if (!await exportsDir.exists()) {
-      await exportsDir.create(recursive: true);
-    }
-
     final safeStations = _normalizedStations(stations);
     final geometry = computeSurveyGeometry(points, safeStations);
     final baseName = sanitizeName(projectTitle);
 
     if (format == ExportFormat.dxf) {
-      final dxfFile = File(p.join(exportsDir.path, '$baseName.dxf'));
-      final dxfBytes = utf8.encode(buildSurveyDxfString(geometry));
-      await dxfFile.writeAsBytes(dxfBytes, flush: true);
-      return [dxfFile];
+      final dxfBytes = Uint8List.fromList(
+        utf8.encode(buildSurveyDxfString(geometry)),
+      );
+      return [
+        ExportOutputFile(
+          filename: '$baseName.dxf',
+          mimeType: format.mimeType,
+          bytes: dxfBytes,
+        ),
+      ];
     }
 
     final annotatedPlans = await generateAnnotatedPlanimetrie(
@@ -201,7 +190,6 @@ class ExportManager {
       ExportFormat.zip => '${baseName}_pacchetto_completo.zip',
     };
 
-    final outFile = File(p.join(exportsDir.path, fileName));
     switch (format) {
       case ExportFormat.xlsx:
         final bytes = await _buildXlsxBytes(
@@ -210,16 +198,29 @@ class ExportManager {
           geometry,
           annotatedPlans,
         );
-        await outFile.writeAsBytes(bytes, flush: true);
-        return [outFile];
+        return [
+          ExportOutputFile(
+            filename: fileName,
+            mimeType: format.mimeType,
+            bytes: bytes,
+          ),
+        ];
       case ExportFormat.dxf:
-        return [outFile];
+        return const [];
       case ExportFormat.csv:
-        await outFile.writeAsBytes(
-          _buildCsvBytes(points, safeStations, geometry),
-          flush: true,
-        );
-        return [outFile, ...annotatedPlans.map((p) => p.file)];
+        return [
+          ExportOutputFile(
+            filename: fileName,
+            mimeType: format.mimeType,
+            bytes: _buildCsvBytes(points, safeStations, geometry),
+          ),
+          for (final plan in annotatedPlans)
+            ExportOutputFile(
+              filename: plan.filename,
+              mimeType: 'image/jpeg',
+              bytes: plan.bytes,
+            ),
+        ];
       case ExportFormat.zip:
         final archive = Archive();
         final csvBytes = _buildCsvBytes(points, safeStations, geometry);
@@ -271,27 +272,27 @@ class ExportManager {
           );
         }
 
-        final zipBytes = ZipEncoder().encode(archive) ?? const <int>[];
-        await outFile.writeAsBytes(zipBytes, flush: true);
-        return [outFile];
+        final zipBytes = Uint8List.fromList(
+          ZipEncoder().encode(archive) ?? const <int>[],
+        );
+        return [
+          ExportOutputFile(
+            filename: fileName,
+            mimeType: format.mimeType,
+            bytes: zipBytes,
+          ),
+        ];
     }
   }
 
   Future<void> shareFiles({
-    required List<File> files,
+    required List<ExportOutputFile> files,
     required ExportFormat format,
     required String projectTitle,
   }) async {
     final subject =
         'Rilievo Nikon C-100 (${format.ext.toUpperCase()}) - ${projectTitle.trim().isEmpty ? 'Progetto' : projectTitle.trim()}';
-    final xFiles = <XFile>[
-      for (var i = 0; i < files.length; i++)
-        XFile(
-          files[i].path,
-          mimeType: i == 0 ? format.mimeType : 'image/jpeg',
-        ),
-    ];
-    await Share.shareXFiles(xFiles, subject: subject);
+    await deliverExportFiles(files: files, subject: subject);
   }
 
   (int widthPx, int heightPx) _fitSize(
@@ -369,9 +370,8 @@ class ExportManager {
           : 0.0;
 
       if (pt.refAImgPath != null && pt.refAImgPath!.isNotEmpty) {
-        final f = File(pt.refAImgPath!);
-        if (await f.exists()) {
-          final bytes = await f.readAsBytes();
+        final bytes = await readMediaBytes(pt.refAImgPath);
+        if (bytes != null && bytes.isNotEmpty) {
           final decoded = img.decodeImage(bytes);
           final dims =
               _fitSize(decoded?.width ?? 162, decoded?.height ?? 114, 162, 114);
@@ -632,10 +632,8 @@ class ExportManager {
     String entryName,
     String? path,
   ) async {
-    if (path == null || path.isEmpty) return;
-    final f = File(path);
-    if (!await f.exists()) return;
-    final bytes = await f.readAsBytes();
+    final bytes = await readMediaBytes(path);
+    if (bytes == null || bytes.isEmpty) return;
     archive.addFile(ArchiveFile(entryName, bytes.length, bytes));
   }
 

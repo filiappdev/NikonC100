@@ -1,9 +1,7 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import 'local_database.dart';
 import 'settings_store.dart';
 
@@ -32,15 +30,6 @@ class SurveyRepository {
 
   final LocalDatabase _db;
   final SettingsStore _settings;
-
-  Future<Directory> _photosDir() async {
-    final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(docs.path, 'rilievo_photos'));
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    return dir;
-  }
 
   Future<WorkspaceBootstrapResult> bootstrapWorkspaceStorage() async {
     var settings = await _settings.loadSettings();
@@ -171,25 +160,22 @@ class SurveyRepository {
   Future<String> saveJpegBytes({
     required Uint8List bytes,
     required String prefix,
-  }) async {
-    final dir = await _photosDir();
-    final file = File(
-      p.join(dir.path, '${prefix}_${DateTime.now().millisecondsSinceEpoch}.jpg'),
-    );
-    await file.writeAsBytes(bytes, flush: true);
-    return file.path;
+  }) {
+    return writeMediaBytes(bytes, prefix: prefix, ext: 'jpg');
   }
 
   Future<String?> copyAndNormalizeFileToJpeg({
-    required String sourcePath,
+    String? sourcePath,
+    Uint8List? sourceBytes,
     required String prefix,
     int maxDimension = 1440,
     int quality = 88,
   }) async {
-    final srcFile = File(sourcePath);
-    if (!await srcFile.exists()) return null;
+    final rawBytes = (sourceBytes != null && sourceBytes.isNotEmpty)
+        ? sourceBytes
+        : await readMediaBytes(sourcePath);
+    if (rawBytes == null || rawBytes.isEmpty) return null;
 
-    final rawBytes = await srcFile.readAsBytes();
     final decoded = img.decodeImage(rawBytes);
     if (decoded == null) return null;
 
@@ -207,15 +193,5 @@ class SurveyRepository {
     return saveJpegBytes(bytes: jpgBytes, prefix: prefix);
   }
 
-  Future<void> deleteFileIfExists(String? path) async {
-    if (path == null || path.isEmpty) return;
-    try {
-      final f = File(path);
-      if (await f.exists()) {
-        await f.delete();
-      }
-    } catch (_) {
-      // ignore deletion errors
-    }
-  }
+  Future<void> deleteFileIfExists(String? path) => deleteMediaIfExists(path);
 }

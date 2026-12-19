@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -55,7 +55,8 @@ class _PlanPointModalState extends State<PlanPointModal> {
 
   Future<void> _resolveAspectRatio() async {
     try {
-      final bytes = await File(widget.target.planImgPath).readAsBytes();
+      final bytes = await readMediaBytes(widget.target.planImgPath);
+      if (bytes == null || bytes.isEmpty) return;
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       final w = frame.image.width;
@@ -191,8 +192,8 @@ class _PlanPointModalState extends State<PlanPointModal> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    Image.file(
-                                      File(widget.target.planImgPath),
+                                    buildMediaImage(
+                                      widget.target.planImgPath,
                                       fit: BoxFit.cover,
                                     ),
                                     CustomPaint(

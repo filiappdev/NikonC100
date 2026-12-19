@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'photo_preview_dialog.dart';
@@ -143,9 +143,9 @@ class _CapturePaneState extends State<CapturePane> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final screenImg = widget.draft.screenImgPath;
-    final hasScreenImg = screenImg != null && File(screenImg).existsSync();
+    final hasScreenImg = screenImg != null && mediaExistsSync(screenImg);
     final refAImg = widget.draft.refAImgPath;
-    final hasRefA = refAImg != null && File(refAImg).existsSync();
+    final hasRefA = refAImg != null && mediaExistsSync(refAImg);
     final hasActivePlan =
         widget.draft.planIndex == 1 ? widget.hasPlan1 : widget.hasPlan2;
     final activePlanParams = widget.draft.planParams;
@@ -197,7 +197,7 @@ class _CapturePaneState extends State<CapturePane> {
                           width: 112,
                           height: 158,
                           child: hasScreenImg
-                              ? Image.file(File(screenImg), fit: BoxFit.cover)
+                              ? buildMediaImage(screenImg, fit: BoxFit.cover)
                               : Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
@@ -656,8 +656,8 @@ class _CapturePaneState extends State<CapturePane> {
                                     width: double.infinity,
                                     color: scheme.surfaceContainerHigh,
                                     child: hasRefA
-                                        ? Image.file(
-                                            File(refAImg),
+                                        ? buildMediaImage(
+                                            refAImg,
                                             fit: BoxFit.cover,
                                           )
                                         : Icon(

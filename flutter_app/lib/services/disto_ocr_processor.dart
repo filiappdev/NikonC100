@@ -1,11 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as img;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
+import '../platform/ocr_engine.dart';
+import '../platform/ocr_types.dart';
 
 class TotalStationOcrResult {
   const TotalStationOcrResult({
@@ -46,6 +45,7 @@ class _BinaryLcdImage {
   const _BinaryLcdImage(this.width, this.height, this.bin);
   final int width;
   final int height;
+
   /// 1 = dark LCD dot, 0 = light background
   final Uint8List bin;
 }
@@ -64,112 +64,42 @@ class _DotMatrixResult {
 }
 
 class DistoOcrProcessor {
-  TextRecognizer? _recognizer;
-
-  TextRecognizer get recognizer =>
-      _recognizer ??= TextRecognizer(script: TextRecognitionScript.latin);
-
   Future<TotalStationOcrResult> extractTotalStationReading(
     String imagePath,
     DistoModel model,
   ) async {
-    _ScreenBands? bands;
-    _PreprocessResult? prepAdaptive;
-    _PreprocessResult? prepContrast;
-    _PreprocessResult? prepBinary;
     final passes = <_ParsedPass>[];
 
-    try {
-      final file = File(imagePath);
-      if (!await file.exists()) return const TotalStationOcrResult();
-      final bytes = await file.readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      final oriented = decoded != null ? img.bakeOrientation(decoded) : null;
+    final bytes = await readMediaBytes(imagePath);
+    if (bytes == null || bytes.isEmpty) return const TotalStationOcrResult();
 
-      // Fast offline primary path: exact Nikon C-100 HD44780 5x7 dot-matrix reader
-      // Immune to uneven flash glare and slashed-zero ('0' vs '8') OCR errors.
-      TotalStationOcrResult? dotMatrixHit;
-      if (oriented != null) {
-        dotMatrixHit = _tryNikonDotMatrix(oriented);
-        if (dotMatrixHit != null &&
-            dotMatrixHit.vd.isNotEmpty &&
-            dotMatrixHit.ha.isNotEmpty &&
-            dotMatrixHit.hd.isNotEmpty) {
-          return dotMatrixHit;
-        }
-        if (dotMatrixHit != null && !dotMatrixHit.isEmpty) {
-          passes.add(_ParsedPass(dotMatrixHit, 8.0));
-        }
+    final decoded = img.decodeImage(bytes);
+    final oriented = decoded != null ? img.bakeOrientation(decoded) : null;
+
+    // Fast offline primary path: exact Nikon C-100 HD44780 5x7 dot-matrix reader
+    // Immune to uneven flash glare and slashed-zero ('0' vs '8') OCR errors.
+    TotalStationOcrResult? dotMatrixHit;
+    if (oriented != null) {
+      dotMatrixHit = _tryNikonDotMatrix(oriented);
+      if (dotMatrixHit != null &&
+          dotMatrixHit.vd.isNotEmpty &&
+          dotMatrixHit.ha.isNotEmpty &&
+          dotMatrixHit.hd.isNotEmpty) {
+        return dotMatrixHit;
       }
-
-      // Pass 1 (ML Kit): Local adaptive mean binarized image with 1px dot closing
-      if (oriented != null) {
-        prepAdaptive = await _writeAdaptivePreprocessed(oriented);
-        if (prepAdaptive != null) {
-          final res = await recognizer
-              .processImage(InputImage.fromFilePath(prepAdaptive.path));
-          final parsed = _parseRecognized(res);
-          passes.add(parsed);
-          if (parsed.reading.vd.contains('.') &&
-              parsed.reading.ha.isNotEmpty &&
-              parsed.reading.hd.contains('.') &&
-              parsed.score >= 10) {
-            return parsed.reading;
-          }
-        }
+      if (dotMatrixHit != null && !dotMatrixHit.isEmpty) {
+        passes.add(_ParsedPass(dotMatrixHit, 8.0));
       }
+    }
 
-      // Pass 2 (ML Kit): 3-band targeted geometric ROI (VD row 1, HA row 2, HD row 3)
-      // Row 4 (MSR 1/5 BAT) is strictly excluded. White padding preserves decimal '.'.
-      if (oriented != null) {
-        bands = await _cropScreenBands(oriented);
-        if (bands != null) {
-          final vdRes = bands.vdPath != null
-              ? await recognizer
-                  .processImage(InputImage.fromFilePath(bands.vdPath!))
-              : null;
-          final haRes = bands.haPath != null
-              ? await recognizer
-                  .processImage(InputImage.fromFilePath(bands.haPath!))
-              : null;
-          final hdRes = bands.hdPath != null
-              ? await recognizer
-                  .processImage(InputImage.fromFilePath(bands.hdPath!))
-              : null;
-
-          final vdStr = vdRes != null
-              ? _extractSingleDistance(vdRes, allowNegative: true)
-              : '';
-          final haStr = haRes != null ? _extractSingleAngle(haRes) : '';
-          final hdStr = hdRes != null
-              ? _extractSingleDistance(hdRes, allowNegative: false)
-              : '';
-
-          if (vdStr.isNotEmpty && haStr.isNotEmpty && hdStr.isNotEmpty) {
-            return TotalStationOcrResult(vd: vdStr, ha: haStr, hd: hdStr);
-          }
-
-          if (vdStr.isNotEmpty || haStr.isNotEmpty || hdStr.isNotEmpty) {
-            var bandScore = 0.0;
-            if (vdStr.isNotEmpty) bandScore += vdStr.contains('.') ? 4.0 : 2.0;
-            if (haStr.isNotEmpty) bandScore += 4.0;
-            if (hdStr.isNotEmpty) bandScore += hdStr.contains('.') ? 4.0 : 2.0;
-            passes.add(
-              _ParsedPass(
-                TotalStationOcrResult(vd: vdStr, ha: haStr, hd: hdStr),
-                bandScore,
-              ),
-            );
-          }
-        }
-      }
-
-      // Pass 3 (ML Kit): Upscaled grayscale contrast
-      prepContrast =
-          await _preprocessForScreen(imagePath, model, binary: false);
-      if (prepContrast != null) {
-        final res = await recognizer
-            .processImage(InputImage.fromFilePath(prepContrast.path));
+    // Pass 1: Local adaptive mean binarized image with 1px dot closing
+    if (oriented != null) {
+      final prepAdaptiveBytes = _encodeAdaptivePreprocessed(oriented);
+      if (prepAdaptiveBytes != null) {
+        final res = await recognizeTextFromImageBytes(
+          prepAdaptiveBytes,
+          ext: 'png',
+        );
         final parsed = _parseRecognized(res);
         passes.add(parsed);
         if (parsed.reading.vd.contains('.') &&
@@ -179,65 +109,120 @@ class DistoOcrProcessor {
           return parsed.reading;
         }
       }
+    }
 
-      // Pass 4 (ML Kit): Original image
-      final origRes =
-          await recognizer.processImage(InputImage.fromFilePath(imagePath));
-      final origParsed = _parseRecognized(origRes);
-      passes.add(origParsed);
-      if (origParsed.reading.vd.contains('.') &&
-          origParsed.reading.ha.isNotEmpty &&
-          origParsed.reading.hd.contains('.') &&
-          origParsed.score >= 10) {
-        return origParsed.reading;
-      }
-
-      // Pass 5 (ML Kit): Otsu binary
-      prepBinary = await _preprocessForScreen(imagePath, model, binary: true);
-      if (prepBinary != null) {
-        final binRes = await recognizer
-            .processImage(InputImage.fromFilePath(prepBinary.path));
-        passes.add(_parseRecognized(binRes));
-      }
-
-      passes.sort((a, b) => b.score.compareTo(a.score));
-      final best = passes.isNotEmpty
-          ? passes.first.reading
-          : const TotalStationOcrResult();
-
-      String firstNonEmpty(String Function(TotalStationOcrResult r) pick) {
-        final primary = pick(best);
-        if (primary.isNotEmpty) return primary;
-        for (final p in passes) {
-          final v = pick(p.reading);
-          if (v.isNotEmpty) return v;
-        }
-        return '';
-      }
-
-      return TotalStationOcrResult(
-        vd: firstNonEmpty((r) => r.vd),
-        ha: firstNonEmpty((r) => r.ha),
-        hd: firstNonEmpty((r) => r.hd),
-      );
-    } finally {
-      for (final pItem in [prepAdaptive, prepContrast, prepBinary]) {
-        if (pItem != null) {
-          try {
-            await File(pItem.path).delete();
-          } catch (_) {}
-        }
-      }
+    // Pass 2: 3-band targeted geometric ROI (VD row 1, HA row 2, HD row 3)
+    // Row 4 (MSR 1/5 BAT) is strictly excluded. White padding preserves decimal '.'.
+    if (oriented != null) {
+      final bands = _cropScreenBands(oriented);
       if (bands != null) {
-        for (final bp in [bands.vdPath, bands.haPath, bands.hdPath]) {
-          if (bp != null) {
-            try {
-              await File(bp).delete();
-            } catch (_) {}
-          }
+        final vdRes = bands.vdBytes != null
+            ? await recognizeTextFromImageBytes(bands.vdBytes!, ext: 'png')
+            : null;
+        final haRes = bands.haBytes != null
+            ? await recognizeTextFromImageBytes(bands.haBytes!, ext: 'png')
+            : null;
+        final hdRes = bands.hdBytes != null
+            ? await recognizeTextFromImageBytes(bands.hdBytes!, ext: 'png')
+            : null;
+
+        final vdStr = vdRes != null
+            ? _extractSingleDistance(vdRes, allowNegative: true)
+            : '';
+        final haStr = haRes != null ? _extractSingleAngle(haRes) : '';
+        final hdStr = hdRes != null
+            ? _extractSingleDistance(hdRes, allowNegative: false)
+            : '';
+
+        if (vdStr.isNotEmpty && haStr.isNotEmpty && hdStr.isNotEmpty) {
+          return TotalStationOcrResult(vd: vdStr, ha: haStr, hd: hdStr);
+        }
+
+        if (vdStr.isNotEmpty || haStr.isNotEmpty || hdStr.isNotEmpty) {
+          var bandScore = 0.0;
+          if (vdStr.isNotEmpty) bandScore += vdStr.contains('.') ? 4.0 : 2.0;
+          if (haStr.isNotEmpty) bandScore += 4.0;
+          if (hdStr.isNotEmpty) bandScore += hdStr.contains('.') ? 4.0 : 2.0;
+          passes.add(
+            _ParsedPass(
+              TotalStationOcrResult(vd: vdStr, ha: haStr, hd: hdStr),
+              bandScore,
+            ),
+          );
         }
       }
     }
+
+    // Pass 3: Upscaled grayscale contrast
+    if (oriented != null) {
+      final prepContrastBytes = _preprocessForScreen(
+        oriented,
+        model,
+        binary: false,
+      );
+      if (prepContrastBytes != null) {
+        final res = await recognizeTextFromImageBytes(
+          prepContrastBytes,
+          ext: 'jpg',
+        );
+        final parsed = _parseRecognized(res);
+        passes.add(parsed);
+        if (parsed.reading.vd.contains('.') &&
+            parsed.reading.ha.isNotEmpty &&
+            parsed.reading.hd.contains('.') &&
+            parsed.score >= 10) {
+          return parsed.reading;
+        }
+      }
+    }
+
+    // Pass 4: Original image bytes
+    final origRes = await recognizeTextFromImageBytes(bytes, ext: 'jpg');
+    final origParsed = _parseRecognized(origRes);
+    passes.add(origParsed);
+    if (origParsed.reading.vd.contains('.') &&
+        origParsed.reading.ha.isNotEmpty &&
+        origParsed.reading.hd.contains('.') &&
+        origParsed.score >= 10) {
+      return origParsed.reading;
+    }
+
+    // Pass 5: Otsu binary
+    if (oriented != null) {
+      final prepBinaryBytes = _preprocessForScreen(
+        oriented,
+        model,
+        binary: true,
+      );
+      if (prepBinaryBytes != null) {
+        final binRes = await recognizeTextFromImageBytes(
+          prepBinaryBytes,
+          ext: 'jpg',
+        );
+        passes.add(_parseRecognized(binRes));
+      }
+    }
+
+    passes.sort((a, b) => b.score.compareTo(a.score));
+    final best = passes.isNotEmpty
+        ? passes.first.reading
+        : const TotalStationOcrResult();
+
+    String firstNonEmpty(String Function(TotalStationOcrResult r) pick) {
+      final primary = pick(best);
+      if (primary.isNotEmpty) return primary;
+      for (final p in passes) {
+        final v = pick(p.reading);
+        if (v.isNotEmpty) return v;
+      }
+      return '';
+    }
+
+    return TotalStationOcrResult(
+      vd: firstNonEmpty((r) => r.vd),
+      ha: firstNonEmpty((r) => r.ha),
+      hd: firstNonEmpty((r) => r.hd),
+    );
   }
 
   /// Local adaptive mean thresholding using an integral image.
@@ -602,8 +587,6 @@ class DistoOcrProcessor {
       final isHaLabel = RegExp(r'^H?A', caseSensitive: false).hasMatch(labelChars);
       final isHdLabel = RegExp(r'^H?D', caseSensitive: false).hasMatch(labelChars);
 
-      // Inspect right unit (column 15, >= 85% width) and exclude only the matched unit span
-      // so full 16-char values (-1250.450, 399.9998, 9999.999) never lose their last digit.
       final lastSpan = spans.last;
       final hasRightUnit = lastSpan[0] >= w * 0.85;
       final unitChar = hasRightUnit
@@ -753,7 +736,7 @@ class DistoOcrProcessor {
     return out;
   }
 
-  Future<_PreprocessResult?> _writeAdaptivePreprocessed(img.Image oriented) async {
+  Uint8List? _encodeAdaptivePreprocessed(img.Image oriented) {
     try {
       final lcd = _buildAdaptiveBinaryFromRegion(
         oriented,
@@ -765,31 +748,19 @@ class DistoOcrProcessor {
         targetW: 960,
       );
       final outImg = _renderAdaptiveDilatedImage(lcd, pad: 28);
-      final tmpDir = await getTemporaryDirectory();
-      final outPath = p.join(
-        tmpDir.path,
-        'disto_prep_adp_${DateTime.now().microsecondsSinceEpoch}.png',
-      );
-      await File(outPath).writeAsBytes(img.encodePng(outImg));
-      return _PreprocessResult(outPath);
+      return Uint8List.fromList(img.encodePng(outImg));
     } catch (_) {
       return null;
     }
   }
 
-  Future<_PreprocessResult?> _preprocessForScreen(
-    String srcPath,
+  Uint8List? _preprocessForScreen(
+    img.Image oriented,
     DistoModel model, {
     required bool binary,
-  }) async {
+  }) {
     try {
-      final file = File(srcPath);
-      if (!await file.exists()) return null;
-      final bytes = await file.readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) return null;
-
-      var processed = img.bakeOrientation(decoded);
+      var processed = oriented;
       final srcW = math.max(1, processed.width);
       final srcH = math.max(1, processed.height);
 
@@ -876,14 +847,7 @@ class DistoOcrProcessor {
         }
       }
 
-      final tmpDir = await getTemporaryDirectory();
-      final tag = binary ? 'bin' : 'ctr';
-      final outPath = p.join(
-        tmpDir.path,
-        'disto_prep_${tag}_${DateTime.now().microsecondsSinceEpoch}.jpg',
-      );
-      await File(outPath).writeAsBytes(img.encodeJpg(processed, quality: 92));
-      return _PreprocessResult(outPath);
+      return Uint8List.fromList(img.encodeJpg(processed, quality: 92));
     } catch (_) {
       return null;
     }
@@ -891,18 +855,16 @@ class DistoOcrProcessor {
 
   /// Crops horizontal bands for Rows 1-3 (VD, HA, HD) with generous bottom margin
   /// so the decimal point '.' is never clipped, strictly excluding Row 4 (MSR).
-  Future<_ScreenBands?> _cropScreenBands(img.Image oriented) async {
+  _ScreenBandBytes? _cropScreenBands(img.Image oriented) {
     try {
       final w = oriented.width;
       final h = oriented.height;
       if (w <= 100 || h <= 60) return null;
 
-      final tmpDir = await getTemporaryDirectory();
-      final stamp = DateTime.now().microsecondsSinceEpoch;
-
-      Future<String> writeBand(double topPct, double bottomPct, String tag) async {
+      Uint8List encodeBand(double topPct, double bottomPct) {
         final cropY = (h * topPct).floor().clamp(0, math.max(0, h - 1)).toInt();
-        final cropH = ((h * (bottomPct - topPct)).ceil()).clamp(1, h - cropY).toInt();
+        final cropH =
+            ((h * (bottomPct - topPct)).ceil()).clamp(1, h - cropY).toInt();
         final lcd = _buildAdaptiveBinaryFromRegion(
           oriented,
           0,
@@ -913,29 +875,36 @@ class DistoOcrProcessor {
           targetW: 920,
         );
         final rendered = _renderAdaptiveDilatedImage(lcd, pad: 24);
-        final f = File(p.join(tmpDir.path, 'band_${tag}_$stamp.png'));
-        await f.writeAsBytes(img.encodePng(rendered));
-        return f.path;
+        return Uint8List.fromList(img.encodePng(rendered));
       }
 
-      final vdPath = await writeBand(0.06, 0.34, 'vd');
-      final haPath = await writeBand(0.28, 0.55, 'ha');
-      final hdPath = await writeBand(0.49, 0.76, 'hd');
-
-      return _ScreenBands(vdPath, haPath, hdPath);
+      return _ScreenBandBytes(
+        vdBytes: encodeBand(0.06, 0.34),
+        haBytes: encodeBand(0.28, 0.55),
+        hdBytes: encodeBand(0.49, 0.76),
+      );
     } catch (_) {
       return null;
     }
   }
 
   String _extractSingleDistance(
-    RecognizedText res, {
+    OcrRecognizedResult res, {
     required bool allowNegative,
   }) {
-    for (final block in res.blocks) {
-      for (final line in block.lines) {
+    for (final line in res.lines) {
+      final parsed = _normalizeDistanceValue(
+        line.text,
+        allowNegative: allowNegative,
+      );
+      if (parsed != null && parsed.isNotEmpty) {
+        return parsed;
+      }
+    }
+    if (res.fullText.trim().isNotEmpty) {
+      for (final raw in res.fullText.split(RegExp(r'\r?\n'))) {
         final parsed = _normalizeDistanceValue(
-          line.text,
+          raw,
           allowNegative: allowNegative,
         );
         if (parsed != null && parsed.isNotEmpty) {
@@ -946,10 +915,16 @@ class DistoOcrProcessor {
     return '';
   }
 
-  String _extractSingleAngle(RecognizedText res) {
-    for (final block in res.blocks) {
-      for (final line in block.lines) {
-        final parsed = _normalizeAngleValue(line.text);
+  String _extractSingleAngle(OcrRecognizedResult res) {
+    for (final line in res.lines) {
+      final parsed = _normalizeAngleValue(line.text);
+      if (parsed != null && parsed.isNotEmpty) {
+        return parsed;
+      }
+    }
+    if (res.fullText.trim().isNotEmpty) {
+      for (final raw in res.fullText.split(RegExp(r'\r?\n'))) {
+        final parsed = _normalizeAngleValue(raw);
         if (parsed != null && parsed.isNotEmpty) {
           return parsed;
         }
@@ -958,21 +933,13 @@ class DistoOcrProcessor {
     return '';
   }
 
-  _ParsedPass _parseRecognized(RecognizedText recognized) {
-    final rawLines = <_OcrLineBox>[];
-    for (final block in recognized.blocks) {
-      for (final line in block.lines) {
-        final t = line.text.trim();
-        if (t.isNotEmpty) {
-          rawLines.add(_OcrLineBox(t, line.boundingBox.center.dy));
-        }
-      }
-    }
-    rawLines.sort((a, b) => a.centerY.compareTo(b.centerY));
+  _ParsedPass _parseRecognized(OcrRecognizedResult recognized) {
+    final rawLines = [...recognized.lines]
+      ..sort((a, b) => a.centerY.compareTo(b.centerY));
 
     var orderedTexts = rawLines.map((l) => l.text).toList();
-    if (orderedTexts.isEmpty && recognized.text.trim().isNotEmpty) {
-      orderedTexts = recognized.text
+    if (orderedTexts.isEmpty && recognized.fullText.trim().isNotEmpty) {
+      orderedTexts = recognized.fullText
           .split(RegExp(r'\r?\n'))
           .map((e) => e.trim())
           .where((e) => e.isNotEmpty)
@@ -1143,7 +1110,6 @@ class DistoOcrProcessor {
     cleaned = buf.toString().trim();
 
     // Gon angle (0.0000 G to 399.9998 G), tolerant of OCR-corrupted trailing G/6/C.
-    // Leading boundary prevents matching substrings inside 4-digit or negative distances (e.g. -1250.450).
     final gonMatch = RegExp(
       r'(?:^|[^\d+-])(\d{1,3}\.\d{2,4})\s*(?:([gG6C])\b)?',
     ).firstMatch(cleaned);
@@ -1254,28 +1220,18 @@ class DistoOcrProcessor {
     return null;
   }
 
-  Future<void> dispose() async {
-    await _recognizer?.close();
-    _recognizer = null;
-  }
+  Future<void> dispose() => disposeOcrEngine();
 }
 
-class _ScreenBands {
-  const _ScreenBands(this.vdPath, this.haPath, this.hdPath);
-  final String? vdPath;
-  final String? haPath;
-  final String? hdPath;
-}
-
-class _PreprocessResult {
-  const _PreprocessResult(this.path);
-  final String path;
-}
-
-class _OcrLineBox {
-  const _OcrLineBox(this.text, this.centerY);
-  final String text;
-  final double centerY;
+class _ScreenBandBytes {
+  const _ScreenBandBytes({
+    this.vdBytes,
+    this.haBytes,
+    this.hdBytes,
+  });
+  final Uint8List? vdBytes;
+  final Uint8List? haBytes;
+  final Uint8List? hdBytes;
 }
 
 class _DistCandidate {

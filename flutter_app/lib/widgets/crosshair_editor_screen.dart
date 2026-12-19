@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -36,7 +36,8 @@ class _CrosshairEditorScreenState extends State<CrosshairEditorScreen> {
 
   Future<void> _resolveAspectRatio() async {
     try {
-      final bytes = await File(widget.target.rawPath).readAsBytes();
+      final bytes = await readMediaBytes(widget.target.rawPath);
+      if (bytes == null || bytes.isEmpty) return;
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       final w = frame.image.width;
@@ -132,8 +133,8 @@ class _CrosshairEditorScreenState extends State<CrosshairEditorScreen> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    Image.file(
-                                      File(widget.target.rawPath),
+                                    buildMediaImage(
+                                      widget.target.rawPath,
                                       fit: BoxFit.cover,
                                     ),
                                     CustomPaint(

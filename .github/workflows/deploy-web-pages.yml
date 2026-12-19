@@ -1,14 +1,13 @@
-name: Deploy Web App to GitHub Pages
+name: Deploy Flutter Web App to GitHub Pages
 
 on:
   push:
     branches:
       - main
       - master
-    paths-ignore:
+    paths:
       - "flutter_app/**"
-      - "android/**"
-      - ".github/workflows/nikon-c100-apk.yml"
+      - ".github/workflows/deploy-web-pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -22,41 +21,42 @@ concurrency:
 
 jobs:
   build:
-    name: Build Vite Web App
+    name: Build Flutter Web App
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+      - name: Set up Flutter (Stable)
+        uses: subosito/flutter-action@v2
         with:
-          node-version: "22"
-          cache: "npm"
+          channel: "stable"
+          cache: true
 
       - name: Setup GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
 
-      - name: Install dependencies
-        run: npm ci || npm install
-
-      - name: Build for GitHub Pages
+      - name: Analyze, Test & Build Flutter Web
+        working-directory: flutter_app
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path || '/' }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path || '/' }}
+        shell: bash
         run: |
           set -e
-          BASE_PATH="${VITE_BASE_PATH%/}/"
-          echo "Building with VITE_BASE_PATH=${BASE_PATH}"
-          VITE_BASE_PATH="$BASE_PATH" npm run build
-          # SPA fallback + disable Jekyll processing so assets & folders with underscores work
-          cp dist/index.html dist/404.html
-          touch dist/.nojekyll
+          BASE_PATH="${PAGES_BASE_PATH%/}/"
+          echo "Building Flutter Web with base-href=${BASE_PATH}"
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build web --release --base-href "${BASE_PATH}"
+          cp build/web/index.html build/web/404.html
+          touch build/web/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./flutter_app/build/web
 
   deploy:
     name: Deploy to GitHub Pages

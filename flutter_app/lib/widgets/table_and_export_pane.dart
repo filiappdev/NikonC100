@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import '../services/crosshair_renderer.dart';
 import '../services/survey_geometry.dart';
 import '../theme/app_colors.dart';
@@ -389,13 +389,13 @@ class TableAndExportPane extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 10),
-              if (plan1ImgPath != null && File(plan1ImgPath!).existsSync())
+              if (plan1ImgPath != null && mediaExistsSync(plan1ImgPath!))
                 _AnnotatedPlanPreviewCard(
                   title: 'Planimetria 1',
                   imagePath: plan1ImgPath!,
                   markers: _markersForPlan(1),
                 ),
-              if (plan2ImgPath != null && File(plan2ImgPath!).existsSync()) ...[
+              if (plan2ImgPath != null && mediaExistsSync(plan2ImgPath!)) ...[
                 const SizedBox(height: 10),
                 _AnnotatedPlanPreviewCard(
                   title: 'Planimetria 2',
@@ -518,13 +518,13 @@ class TableAndExportPane extends StatelessWidget {
                           Row(
                             children: [
                               if (pt.screenImgPath != null &&
-                                  File(pt.screenImgPath!).existsSync())
+                                  mediaExistsSync(pt.screenImgPath!))
                                 _ThumbChip(
                                   path: pt.screenImgPath!,
                                   label: 'Schermo',
                                 ),
                               if (pt.refAImgPath != null &&
-                                  File(pt.refAImgPath!).existsSync()) ...[
+                                  mediaExistsSync(pt.refAImgPath!)) ...[
                                 const SizedBox(width: 8),
                                 _ThumbChip(
                                   path: pt.refAImgPath!,
@@ -651,8 +651,8 @@ class _ThumbChip extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: Image.file(
-                  File(path),
+                child: buildMediaImage(
+                  path,
                   width: 24,
                   height: 24,
                   fit: BoxFit.cover,
@@ -704,7 +704,8 @@ class _AnnotatedPlanPreviewCardState extends State<_AnnotatedPlanPreviewCard> {
 
   Future<void> _resolveRatio() async {
     try {
-      final bytes = await File(widget.imagePath).readAsBytes();
+      final bytes = await readMediaBytes(widget.imagePath);
+      if (bytes == null || bytes.isEmpty) return;
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       final w = frame.image.width;
@@ -757,7 +758,7 @@ class _AnnotatedPlanPreviewCardState extends State<_AnnotatedPlanPreviewCard> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.file(File(widget.imagePath), fit: BoxFit.cover),
+                buildMediaImage(widget.imagePath, fit: BoxFit.cover),
                 CustomPaint(
                   painter: PlanMarkersPainter(
                     existingMarkers: widget.markers,

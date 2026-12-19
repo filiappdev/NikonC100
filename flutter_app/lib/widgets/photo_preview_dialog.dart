@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import '../platform/media_store.dart';
 
 class PhotoPreviewDialog extends StatefulWidget {
   const PhotoPreviewDialog({
@@ -67,8 +67,8 @@ class _PhotoPreviewDialogState extends State<PhotoPreviewDialog> {
                 minScale: 1.0,
                 maxScale: 5.0,
                 child: Center(
-                  child: Image.file(
-                    File(widget.imagePath),
+                  child: buildMediaImage(
+                    widget.imagePath,
                     fit: BoxFit.contain,
                   ),
                 ),

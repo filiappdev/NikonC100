@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'photo_preview_dialog.dart';
@@ -550,7 +550,7 @@ class _PlanTileButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasFile = imagePath != null && File(imagePath!).existsSync();
+    final hasFile = imagePath != null && mediaExistsSync(imagePath);
 
     return Material(
       color: hasFile
@@ -579,7 +579,7 @@ class _PlanTileButton extends StatelessWidget {
                   height: 44,
                   color: scheme.surfaceContainerHigh,
                   child: hasFile
-                      ? Image.file(File(imagePath!), fit: BoxFit.cover)
+                      ? buildMediaImage(imagePath!, fit: BoxFit.cover)
                       : Icon(
                           Icons.map_outlined,
                           size: 20,

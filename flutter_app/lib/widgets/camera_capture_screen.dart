@@ -1,11 +1,9 @@
-import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
 
@@ -106,12 +104,25 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     });
   }
 
-  Future<String> _cropToLcdGuide(String srcPath) async {
+  Future<String> _cropToLcdGuide(Uint8List rawBytes) async {
     try {
-      if (_previewSize.width <= 0 || _previewSize.height <= 0) return srcPath;
-      final bytes = await File(srcPath).readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) return srcPath;
+      if (_previewSize.width <= 0 || _previewSize.height <= 0) {
+        return writeMediaBytes(
+          rawBytes,
+          prefix: 'nikon_lcd',
+          ext: 'jpg',
+          temporary: true,
+        );
+      }
+      final decoded = img.decodeImage(rawBytes);
+      if (decoded == null) {
+        return writeMediaBytes(
+          rawBytes,
+          prefix: 'nikon_lcd',
+          ext: 'jpg',
+          temporary: true,
+        );
+      }
       final oriented = img.bakeOrientation(decoded);
       final iw = oriented.width.toDouble();
       final ih = oriented.height.toDouble();
@@ -158,17 +169,29 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
       final rw = (sw + padX * 2).ceil().clamp(1, oriented.width - rx);
       final rh = (sh + padY * 2).ceil().clamp(1, oriented.height - ry);
 
-      if (rw < 120 || rh < 60) return srcPath;
+      if (rw < 120 || rh < 60) {
+        return writeMediaBytes(
+          rawBytes,
+          prefix: 'nikon_lcd',
+          ext: 'jpg',
+          temporary: true,
+        );
+      }
       final cropped = img.copyCrop(oriented, x: rx, y: ry, width: rw, height: rh);
-      final tmpDir = await getTemporaryDirectory();
-      final outPath = p.join(
-        tmpDir.path,
-        'nikon_lcd_${DateTime.now().microsecondsSinceEpoch}.jpg',
+      final jpgBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 94));
+      return writeMediaBytes(
+        jpgBytes,
+        prefix: 'nikon_lcd',
+        ext: 'jpg',
+        temporary: true,
       );
-      await File(outPath).writeAsBytes(img.encodeJpg(cropped, quality: 94));
-      return outPath;
     } catch (_) {
-      return srcPath;
+      return writeMediaBytes(
+        rawBytes,
+        prefix: 'nikon_lcd',
+        ext: 'jpg',
+        temporary: true,
+      );
     }
   }
 
@@ -179,9 +202,15 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     setState(() => _isTakingPhoto = true);
     try {
       final file = await ctrl.takePicture();
+      final rawBytes = await file.readAsBytes();
       final outPath = widget.mode == CameraCaptureMode.screenOcr
-          ? await _cropToLcdGuide(file.path)
-          : file.path;
+          ? await _cropToLcdGuide(rawBytes)
+          : await writeMediaBytes(
+              rawBytes,
+              prefix: 'cam_raw',
+              ext: 'jpg',
+              temporary: true,
+            );
       widget.onCaptured(outPath, _crosshairParams);
     } catch (e) {
       if (mounted) {

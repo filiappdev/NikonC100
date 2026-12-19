@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart';
 import 'package:image/image.dart' as img;
 import '../models/survey_models.dart';
+import '../platform/media_store.dart';
 
 class CrosshairReticleCache {
   CrosshairReticleCache._();
@@ -507,12 +507,11 @@ Future<Uint8List?> renderBurnedCrosshairJpeg(
   CrosshairParams params, {
   int quality = 88,
 }) async {
-  final file = File(rawImagePath);
-  if (!await file.exists()) return null;
+  final bytes = await readMediaBytes(rawImagePath);
+  if (bytes == null || bytes.isEmpty) return null;
 
   await CrosshairReticleCache.ensureLoaded();
 
-  final bytes = await file.readAsBytes();
   final codec = await ui.instantiateImageCodec(bytes);
   final frame = await codec.getNextFrame();
   final uiImage = frame.image;
@@ -542,10 +541,9 @@ Future<Uint8List?> renderCompositePlanJpeg(
   List<PlanCompositeMarker> markers, {
   int quality = 90,
 }) async {
-  final file = File(planImagePath);
-  if (!await file.exists()) return null;
+  final bytes = await readMediaBytes(planImagePath);
+  if (bytes == null || bytes.isEmpty) return null;
 
-  final bytes = await file.readAsBytes();
   final codec = await ui.instantiateImageCodec(bytes);
   final frame = await codec.getNextFrame();
   final uiImage = frame.image;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -580,9 +581,14 @@ class SurveyViewModel extends ChangeNotifier {
   }
 
   // --- PLANIMETRIA 1 & 2 CAPTURE + BLUE/RED MAP PINS ---
-  Future<void> onPlanPhotoPicked(int planNumber, String sourcePath) async {
+  Future<void> onPlanPhotoPicked(
+    int planNumber,
+    String sourcePath, {
+    Uint8List? bytes,
+  }) async {
     final savedPath = await _repository.copyAndNormalizeFileToJpeg(
       sourcePath: sourcePath,
+      sourceBytes: bytes,
       prefix: 'plan_$planNumber',
       maxDimension: 2048,
       quality: 90,
@@ -1100,9 +1106,13 @@ class SurveyViewModel extends ChangeNotifier {
     notifyMessage('Copiato "$lastTo" in Misura da punto.');
   }
 
-  Future<void> onScreenPhotoPicked(String sourcePath) async {
+  Future<void> onScreenPhotoPicked(
+    String sourcePath, {
+    Uint8List? bytes,
+  }) async {
     final savedPath = await _repository.copyAndNormalizeFileToJpeg(
       sourcePath: sourcePath,
+      sourceBytes: bytes,
       prefix: 'screen',
       maxDimension: 1280,
     );
@@ -1175,10 +1185,12 @@ class SurveyViewModel extends ChangeNotifier {
   Future<void> onReferencePhotoPicked({
     required bool isDa,
     required String sourcePath,
+    Uint8List? sourceBytes,
     CrosshairParams initialParams = const CrosshairParams(),
   }) async {
     final rawPath = await _repository.copyAndNormalizeFileToJpeg(
       sourcePath: sourcePath,
+      sourceBytes: sourceBytes,
       prefix: isDa ? 'rif_da_raw' : 'rif_a_raw',
       maxDimension: 1440,
     );

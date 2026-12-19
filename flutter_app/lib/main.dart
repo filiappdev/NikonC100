@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'data/survey_repository.dart';
 import 'models/survey_models.dart';
+import 'platform/media_store.dart';
 import 'services/disto_ocr_processor.dart';
 import 'services/export_manager.dart';
 import 'services/firebase_sync_service.dart';
@@ -24,7 +26,10 @@ import 'widgets/table_and_export_pane.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  if (!kIsWeb) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+  await initMediaStore();
 
   final vm = SurveyViewModel(
     repository: SurveyRepository(),
@@ -117,17 +122,26 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
       maxWidth: 2048,
     );
     if (picked == null) return;
+    final bytes = await picked.readAsBytes();
     switch (mode) {
       case CameraCaptureMode.screenOcr:
-        await vm.onScreenPhotoPicked(picked.path);
+        await vm.onScreenPhotoPicked(picked.path, bytes: bytes);
       case CameraCaptureMode.refDaCrosshair:
-        await vm.onReferencePhotoPicked(isDa: true, sourcePath: picked.path);
+        await vm.onReferencePhotoPicked(
+          isDa: true,
+          sourcePath: picked.path,
+          sourceBytes: bytes,
+        );
       case CameraCaptureMode.refACrosshair:
-        await vm.onReferencePhotoPicked(isDa: false, sourcePath: picked.path);
+        await vm.onReferencePhotoPicked(
+          isDa: false,
+          sourcePath: picked.path,
+          sourceBytes: bytes,
+        );
       case CameraCaptureMode.plan1:
-        await vm.onPlanPhotoPicked(1, picked.path);
+        await vm.onPlanPhotoPicked(1, picked.path, bytes: bytes);
       case CameraCaptureMode.plan2:
-        await vm.onPlanPhotoPicked(2, picked.path);
+        await vm.onPlanPhotoPicked(2, picked.path, bytes: bytes);
     }
   }
 
