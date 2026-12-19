@@ -128,18 +128,21 @@ class SurveyStation {
   const SurveyStation({
     this.name = '',
     this.height = '',
+    this.groundElevation = '',
     this.planIndex = 1,
     this.planParams,
   });
 
   final String name;
   final String height;
+  final String groundElevation;
   final int planIndex; // 1 o 2
   final CrosshairParams? planParams;
 
   SurveyStation copyWith({
     String? name,
     String? height,
+    String? groundElevation,
     int? planIndex,
     CrosshairParams? planParams,
     bool clearPlanParams = false,
@@ -147,6 +150,7 @@ class SurveyStation {
     return SurveyStation(
       name: name ?? this.name,
       height: height ?? this.height,
+      groundElevation: groundElevation ?? this.groundElevation,
       planIndex: planIndex ?? this.planIndex,
       planParams: clearPlanParams ? null : (planParams ?? this.planParams),
     );
@@ -155,6 +159,7 @@ class SurveyStation {
   Map<String, dynamic> toMap() => {
         'name': name,
         'height': height,
+        'groundElevation': groundElevation,
         'planIndex': planIndex == 2 ? 2 : 1,
         'planParams': planParams?.toMap(),
       };
@@ -166,6 +171,7 @@ class SurveyStation {
     return SurveyStation(
       name: (map['name'] as String?) ?? '',
       height: (map['height'] as String?) ?? '',
+      groundElevation: (map['groundElevation'] as String?) ?? '',
       planIndex: rawPlan == 2 ? 2 : 1,
       planParams: rawParams is Map<String, dynamic>
           ? CrosshairParams.fromMap(rawParams)

@@ -38,10 +38,11 @@ service cloud.firestore {
     function isValidStation(st) {
       return st is map &&
         st.keys().hasAll(['name', 'height']) &&
-        st.keys().hasOnly(['name', 'height', 'planIndex', 'planParams']) &&
+        st.keys().hasOnly(['name', 'height', 'groundElevation', 'planIndex', 'planParams']) &&
         st.name is string && st.name.size() <= 160 &&
         st.height is string && st.height.size() <= 32 &&
-        (!('planIndex' in st) || (st.planIndex is number && st.planIndex in [1, 2])) &&
+        (!('groundElevation' in st) || (st.groundElevation is string && st.groundElevation.size() <= 32)) &&
+        (!('planIndex' in st) || (st.planIndex is number && st.planIndex >= 1 && st.planIndex <= 20)) &&
         (!('planParams' in st) || st.planParams == null || isValidCrosshairParams(st.planParams));
     }
 
@@ -112,7 +113,7 @@ service cloud.firestore {
         data.toPoint is string && data.toPoint.size() <= 200 &&
         (!('prismHeight' in data) || (data.prismHeight is string && data.prismHeight.size() <= 32)) &&
         data.notes is string && data.notes.size() <= 1000 &&
-        (!('planIndex' in data) || (data.planIndex is number && data.planIndex in [1, 2])) &&
+        (!('planIndex' in data) || (data.planIndex is number && data.planIndex >= 1 && data.planIndex <= 20)) &&
         (!('planParams' in data) || data.planParams == null || isValidCrosshairParams(data.planParams)) &&
         (!('refDaNotes' in data) || (data.refDaNotes is string && data.refDaNotes.size() <= 500)) &&
         isValidCrosshairParams(data.refDaParams) &&

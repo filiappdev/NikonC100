@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../models/survey_models.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
@@ -38,6 +42,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   String? _cameraError;
   bool _isTakingPhoto = false;
   CrosshairParams _crosshairParams = const CrosshairParams();
+  Size _previewSize = Size.zero;
 
   bool get _isCrosshairMode =>
       widget.mode == CameraCaptureMode.refDaCrosshair ||
@@ -101,6 +106,72 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     });
   }
 
+  Future<String> _cropToLcdGuide(String srcPath) async {
+    try {
+      if (_previewSize.width <= 0 || _previewSize.height <= 0) return srcPath;
+      final bytes = await File(srcPath).readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return srcPath;
+      final oriented = img.bakeOrientation(decoded);
+      final iw = oriented.width.toDouble();
+      final ih = oriented.height.toDouble();
+      final vw = _previewSize.width;
+      final vh = _previewSize.height;
+
+      // Mirror _LcdGuidePainter's exact 16:7.5 centered rectangle
+      const targetRatio = 16.0 / 7.5;
+      var boxW = vw * 0.88;
+      var boxH = boxW / targetRatio;
+      if (boxH > vh * 0.65) {
+        boxH = vh * 0.65;
+        boxW = boxH * targetRatio;
+      }
+      final left = (vw - boxW) / 2.0;
+      final top = (vh - boxH) / 2.0;
+
+      // Map view coordinates to source image coordinates with generous 4% pad
+      final viewAspect = vw / vh;
+      final imgAspect = iw / ih;
+      double sx, sy, sw, sh;
+      if (imgAspect > viewAspect) {
+        final scale = ih / vh;
+        final drawW = vw * scale;
+        final offX = (iw - drawW) / 2.0;
+        sx = offX + left * scale;
+        sy = top * scale;
+        sw = boxW * scale;
+        sh = boxH * scale;
+      } else {
+        final scale = iw / vw;
+        final drawH = vh * scale;
+        final offY = (ih - drawH) / 2.0;
+        sx = left * scale;
+        sy = offY + top * scale;
+        sw = boxW * scale;
+        sh = boxH * scale;
+      }
+
+      final padX = sw * 0.04;
+      final padY = sh * 0.06;
+      final rx = (sx - padX).floor().clamp(0, oriented.width - 1);
+      final ry = (sy - padY).floor().clamp(0, oriented.height - 1);
+      final rw = (sw + padX * 2).ceil().clamp(1, oriented.width - rx);
+      final rh = (sh + padY * 2).ceil().clamp(1, oriented.height - ry);
+
+      if (rw < 120 || rh < 60) return srcPath;
+      final cropped = img.copyCrop(oriented, x: rx, y: ry, width: rw, height: rh);
+      final tmpDir = await getTemporaryDirectory();
+      final outPath = p.join(
+        tmpDir.path,
+        'nikon_lcd_${DateTime.now().microsecondsSinceEpoch}.jpg',
+      );
+      await File(outPath).writeAsBytes(img.encodeJpg(cropped, quality: 94));
+      return outPath;
+    } catch (_) {
+      return srcPath;
+    }
+  }
+
   Future<void> _takePhoto() async {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized || _isTakingPhoto) return;
@@ -108,7 +179,10 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     setState(() => _isTakingPhoto = true);
     try {
       final file = await ctrl.takePicture();
-      widget.onCaptured(file.path, _crosshairParams);
+      final outPath = widget.mode == CameraCaptureMode.screenOcr
+          ? await _cropToLcdGuide(file.path)
+          : file.path;
+      widget.onCaptured(outPath, _crosshairParams);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -122,7 +196,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   @override
   Widget build(BuildContext context) {
     final titleText = switch (widget.mode) {
-      CameraCaptureMode.screenOcr => '1. Schermo Nikon C-100 (HA / HD / VD)',
+      CameraCaptureMode.screenOcr => '1. Schermo Nikon C-100 (VD / HA / HD)',
       CameraCaptureMode.refDaCrosshair => 'Collima Rif. punto DAL PUNTO',
       CameraCaptureMode.refACrosshair => '5. Collima Rif. punto AL PUNTO',
       CameraCaptureMode.plan1 => 'Carica Planimetria 1',
@@ -133,7 +207,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
         ? 'Tocca o trascina per spostare il mirino live, poi scatta.'
         : _isPlanMode
             ? 'Inquadra tutta la planimetria o lo schizzo in piano, poi scatta.'
-            : 'Inquadra le 3 righe HA, HD e VD del display Nikon C-100 nel riquadro.';
+            : 'Allinea le 3 righe nel riquadro: 1ª VD (m), 2ª HA (G), 3ª HD (m).';
 
     return PopScope(
       canPop: false,
@@ -217,6 +291,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                                       constraints.maxWidth,
                                       constraints.maxHeight,
                                     );
+                                    _previewSize = boxSize;
                                     return GestureDetector(
                                       onTapDown: _isCrosshairMode
                                           ? (d) => _updateCrosshair(
@@ -299,21 +374,84 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 class _LcdGuidePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final boxW = size.width * 0.82;
-    final boxH = size.height * 0.48;
+    // Nikon C-100 16x4 display guide (16:7.5 aspect ratio)
+    const targetRatio = 16.0 / 7.5;
+    var boxW = size.width * 0.88;
+    var boxH = boxW / targetRatio;
+    if (boxH > size.height * 0.65) {
+      boxH = size.height * 0.65;
+      boxW = boxH * targetRatio;
+    }
     final left = (size.width - boxW) / 2;
     final top = (size.height - boxH) / 2;
-    final paint = Paint()
+    final lcdRect = Rect.fromLTWH(left, top, boxW, boxH);
+
+    // Darkened vignette outside LCD frame
+    final dimPaint = Paint()..color = Colors.black.withValues(alpha: 0.45);
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, top), dimPaint);
+    canvas.drawRect(
+      Rect.fromLTWH(0, top + boxH, size.width, size.height - (top + boxH)),
+      dimPaint,
+    );
+    canvas.drawRect(Rect.fromLTWH(0, top, left, boxH), dimPaint);
+    canvas.drawRect(
+      Rect.fromLTWH(left + boxW, top, size.width - (left + boxW), boxH),
+      dimPaint,
+    );
+
+    // Outer orange frame
+    final framePaint = Paint()
       ..color = AppColors.distoOrange
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
+      ..strokeWidth = 2.6;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(left, top, boxW, boxH),
-        const Radius.circular(12),
-      ),
-      paint,
+      RRect.fromRectAndRadius(lcdRect, const Radius.circular(10)),
+      framePaint,
     );
+
+    // 4 horizontal row guides (1ª VD, 2ª HA, 3ª HD, 4ª MSR excluded)
+    final rowH = boxH / 4.0;
+    const labels = [
+      '1ª VD (Dislivello · m)',
+      '2ª HA (Angolo · G)',
+      '3ª HD (Distanza · m)',
+      '4ª MSR 1/5 (Esclusa da OCR)',
+    ];
+
+    for (var r = 0; r < 4; r++) {
+      final rowY = top + r * rowH;
+      if (r > 0) {
+        final divPaint = Paint()
+          ..color = r == 3
+              ? Colors.white.withValues(alpha: 0.35)
+              : AppColors.distoOrange.withValues(alpha: 0.55)
+          ..strokeWidth = 1.0;
+        const dashW = 6.0;
+        const dashGap = 4.0;
+        var x = left + 8.0;
+        final maxX = left + boxW - 8.0;
+        while (x < maxX) {
+          final endX = (x + dashW < maxX) ? x + dashW : maxX;
+          canvas.drawLine(Offset(x, rowY), Offset(endX, rowY), divPaint);
+          x += dashW + dashGap;
+        }
+      }
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: labels[r],
+          style: TextStyle(
+            color: r == 3
+                ? Colors.white.withValues(alpha: 0.65)
+                : AppColors.distoOrange.withValues(alpha: 0.95),
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: boxW - 16);
+      tp.paint(canvas, Offset(left + 9, rowY + 4));
+    }
   }
 
   @override

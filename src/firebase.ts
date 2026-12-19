@@ -33,6 +33,7 @@ import {
   CrosshairParams,
   DEFAULT_CROSSHAIR_PARAMS,
   DistoModel,
+  normalizePlanIndex,
   PlanIndex,
   ProjectStatus,
   SurveyPoint,
@@ -260,7 +261,7 @@ function sanitizeStations(stations: SurveyStation[] | undefined): SurveyStation[
     name: sanitizeStr(st.name ?? '', 160),
     height: sanitizeStr(st.height ?? '', 32),
     groundElevation: sanitizeStr(st.groundElevation ?? '', 32),
-    planIndex: st.planIndex === 2 ? 2 : 1,
+    planIndex: normalizePlanIndex(st.planIndex),
     planParams: st.planParams ? clampCrosshairParams(st.planParams) : null,
   }));
 }
@@ -298,6 +299,7 @@ export async function loadCloudProjects(uid: string): Promise<SurveyProject[]> {
           distoModel: (data.distoModel === 'D5' ? 'D5' : 'CLASSIC') as DistoModel,
           plan1ImgPath: null,
           plan2ImgPath: null,
+          planImgPaths: [null, null],
           status,
           createdAtMillis: Number(data.createdAtMillis ?? Date.now()),
           updatedAtMillis: Number(data.updatedAtMillis ?? Date.now()),
@@ -385,7 +387,7 @@ export async function loadCloudSurveyPoints(
     return snap.docs
       .map((d) => {
         const data = d.data();
-        const planIndex: PlanIndex = data.planIndex === 2 ? 2 : 1;
+        const planIndex: PlanIndex = normalizePlanIndex(data.planIndex);
         return {
           id: Number(data.localId ?? 0),
           projectId:
@@ -458,7 +460,7 @@ export async function saveCloudSurveyPoint(
       toPoint: sanitizeStr(point.toPoint, 200),
       prismHeight: sanitizeStr(point.prismHeight, 32),
       notes: sanitizeStr(point.notes, 1000),
-      planIndex: point.planIndex === 2 ? 2 : 1,
+      planIndex: normalizePlanIndex(point.planIndex),
       planParams: point.planParams ? clampCrosshairParams(point.planParams) : null,
       refDaNotes: sanitizeStr(point.refDaNotes, 500),
       refDaParams: clampCrosshairParams(point.refDaParams),
@@ -490,7 +492,7 @@ export async function updateCloudSurveyPoint(
       toPoint: sanitizeStr(point.toPoint, 200),
       prismHeight: sanitizeStr(point.prismHeight, 32),
       notes: sanitizeStr(point.notes, 1000),
-      planIndex: point.planIndex === 2 ? 2 : 1,
+      planIndex: normalizePlanIndex(point.planIndex),
       planParams: point.planParams ? clampCrosshairParams(point.planParams) : null,
       refDaNotes: sanitizeStr(point.refDaNotes, 500),
       refDaParams: clampCrosshairParams(point.refDaParams),

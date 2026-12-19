@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Crosshair,
@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { generateAnnotatedPlanimetrie } from '../services/exportManager';
 import {
-  computePointRelGroundElevation,
+  computeSurveyGeometry,
   formatRelGroundQuotaLabel,
 } from '../services/surveyGeometry';
 import {
@@ -28,8 +28,7 @@ interface TableAndExportPaneProps {
   points: SurveyPoint[];
   stations: SurveyStation[];
   projectStatus: ProjectStatus;
-  plan1ImgPath: string | null;
-  plan2ImgPath: string | null;
+  planImgPaths: (string | null)[];
   isExporting: boolean;
   onExport: (format: ExportFormat) => void;
   onUpdatePoint: (point: SurveyPoint) => void;
@@ -43,8 +42,7 @@ export function TableAndExportPane({
   points,
   stations,
   projectStatus,
-  plan1ImgPath,
-  plan2ImgPath,
+  planImgPaths,
   isExporting,
   onExport,
   onUpdatePoint,
@@ -56,40 +54,43 @@ export function TableAndExportPane({
   const [showClearDialog, setShowClearDialog] = useState(false);
   const [editingPoint, setEditingPoint] = useState<SurveyPoint | null>(null);
   const [emptyImgFailed, setEmptyImgFailed] = useState(false);
-  const [compositePlans, setCompositePlans] = useState<{
-    plan1: string | null;
-    plan2: string | null;
-  }>({ plan1: null, plan2: null });
+  const [compositePlans, setCompositePlans] = useState<(string | null)[]>([]);
 
   const isClosed = projectStatus === 'CLOSED';
+  const surveyGeometry = useMemo(
+    () => computeSurveyGeometry(points, stations),
+    [points, stations],
+  );
 
   useEffect(() => {
     let active = true;
-    if (!plan1ImgPath && !plan2ImgPath) {
-      setCompositePlans({ plan1: null, plan2: null });
+    if (!planImgPaths.some(Boolean)) {
+      setCompositePlans([]);
       return;
     }
-    generateAnnotatedPlanimetrie(points, stations, plan1ImgPath, plan2ImgPath)
-      .then(({ plan1Composite, plan2Composite }) => {
+    generateAnnotatedPlanimetrie(points, stations, planImgPaths)
+      .then((results) => {
         if (active) {
-          setCompositePlans({ plan1: plan1Composite, plan2: plan2Composite });
+          setCompositePlans(results);
         }
       })
       .catch(() => {
         if (active) {
-          setCompositePlans({
-            plan1: plan1ImgPath,
-            plan2: plan2ImgPath,
-          });
+          setCompositePlans(planImgPaths);
         }
       });
     return () => {
       active = false;
     };
-  }, [points, stations, plan1ImgPath, plan2ImgPath]);
+  }, [points, stations, planImgPaths]);
 
-  const plan1Count = points.filter((p) => p.planIndex === 1 && p.planParams).length;
-  const plan2Count = points.filter((p) => p.planIndex === 2 && p.planParams).length;
+  const annotatedPlans = compositePlans
+    .map((img, i) => ({
+      img,
+      num: i + 1,
+      count: points.filter((p) => p.planIndex === i + 1 && p.planParams).length,
+    }))
+    .filter((entry): entry is { img: string; num: number; count: number } => Boolean(entry.img));
 
   return (
     <div className="space-y-3">
@@ -163,55 +164,35 @@ export function TableAndExportPane({
             <span>Svuota tabella</span>
           </button>
 
-          {(compositePlans.plan1 || compositePlans.plan2) && (
+          {annotatedPlans.length > 0 && (
             <div className="rounded-[12px] border border-[#A8A29E]/40 bg-[#F1EFEA] p-2.5 dark:border-[#57534E]/50 dark:bg-[#292420]">
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-[#57534E] dark:text-[#A8A29E]">
                 <MapIcon className="h-3.5 w-3.5 text-[#EA580C] dark:text-[#FB923C]" />
                 <span>Planimetrie annotate incluse nell&apos;esportazione</span>
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {compositePlans.plan1 && (
+                {annotatedPlans.map((entry) => (
                   <button
+                    key={entry.num}
                     type="button"
                     onClick={() =>
                       onPreviewPhoto(
-                        compositePlans.plan1!,
-                        `Planimetria 1 (${plan1Count} punti)`,
+                        entry.img,
+                        `Planimetria ${entry.num} (${entry.count} punti)`,
                       )
                     }
                     className="group relative h-24 overflow-hidden rounded-lg border border-[#A8A29E]/50 bg-[#1C1917] text-left"
                   >
                     <img
-                      src={compositePlans.plan1}
-                      alt="Planimetria 1 annotata"
+                      src={entry.img}
+                      alt={`Planimetria ${entry.num} annotata`}
                       className="h-full w-full object-cover transition-transform group-hover:scale-105"
                     />
                     <span className="absolute right-1 bottom-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      Plan 1 · {plan1Count} punti
+                      Plan {entry.num} · {entry.count} punti
                     </span>
                   </button>
-                )}
-                {compositePlans.plan2 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onPreviewPhoto(
-                        compositePlans.plan2!,
-                        `Planimetria 2 (${plan2Count} punti)`,
-                      )
-                    }
-                    className="group relative h-24 overflow-hidden rounded-lg border border-[#A8A29E]/50 bg-[#1C1917] text-left"
-                  >
-                    <img
-                      src={compositePlans.plan2}
-                      alt="Planimetria 2 annotata"
-                      className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                    />
-                    <span className="absolute right-1 bottom-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      Plan 2 · {plan2Count} punti
-                    </span>
-                  </button>
-                )}
+                ))}
               </div>
             </div>
           )}
@@ -256,23 +237,18 @@ export function TableAndExportPane({
                     <th className="w-11 px-2.5 py-2.5">#</th>
                     <th className="w-36 px-2.5 py-2.5">1. Schermo</th>
                     <th className="w-36 px-2.5 py-2.5">2. Da punto</th>
-                    <th className="w-36 px-2.5 py-2.5">3. A punto</th>
+                    <th className="w-36 px-2.5 py-2.5">3. Punto rilevato</th>
                     <th className="w-24 px-2.5 py-2.5">Alt. Prisma</th>
-                    <th className="w-28 px-2.5 py-2.5 text-right">Quota rel. ST1</th>
+                    <th className="w-32 px-2.5 py-2.5 text-right">Quota terra rel. ST1</th>
                     <th className="w-36 px-2.5 py-2.5">4. Note</th>
                     <th className="w-24 px-2.5 py-2.5">Plan.</th>
-                    <th className="w-24 px-2.5 py-2.5">5. Rif. A</th>
+                    <th className="w-24 px-2.5 py-2.5">5. Rif. pt.</th>
                     <th className="w-24 px-2.5 py-2.5">Azioni</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#A8A29E]/25 dark:divide-[#57534E]/40">
                   {points.map((pt, idx) => {
-                    const relZ = computePointRelGroundElevation(
-                      pt.vd,
-                      pt.prismHeight,
-                      pt.fromPoint,
-                      stations,
-                    );
+                    const relZ = surveyGeometry.points[idx]?.relGroundElevation ?? 0;
                     const qLabel = formatRelGroundQuotaLabel(relZ);
                     return (
                     <tr
@@ -285,6 +261,14 @@ export function TableAndExportPane({
                       <td className="px-2.5 py-2">
                         <div className="flex items-center gap-2">
                           <div className="min-w-0 flex-1 space-y-0.5 font-mono text-xs tabular-nums">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                                VD
+                              </span>
+                              <span className="truncate font-bold text-[#1C1917] dark:text-[#F5F5F4]">
+                                {pt.vd.trim() ? `${pt.vd.trim()} m` : '-'}
+                              </span>
+                            </div>
                             <div className="flex items-center justify-between gap-1.5">
                               <span className="font-semibold text-[#57534E] dark:text-[#A8A29E]">
                                 HA
@@ -301,14 +285,6 @@ export function TableAndExportPane({
                                 {(pt.hd.trim() || pt.measure.trim())
                                   ? `${pt.hd.trim() || pt.measure.trim()} m`
                                   : '-'}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-semibold text-[#57534E] dark:text-[#A8A29E]">
-                                VD
-                              </span>
-                              <span className="truncate font-bold text-[#1C1917] dark:text-[#F5F5F4]">
-                                {pt.vd.trim() ? `${pt.vd.trim()} m` : '-'}
                               </span>
                             </div>
                           </div>
@@ -357,7 +333,7 @@ export function TableAndExportPane({
                           title={`Posiziona su PLAN ${pt.planIndex}`}
                           className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-[#1C1917] transition-colors hover:bg-[#E5E2DC] disabled:opacity-65 dark:text-[#F5F5F4] dark:hover:bg-[#332D28]"
                         >
-                          <span className="text-[#DC2626] dark:text-[#FCA5A5]">
+                          <span className="text-[#2563EB] dark:text-[#60A5FA]">
                             PLAN {pt.planIndex}
                           </span>
                           {pt.planParams && (
@@ -369,7 +345,7 @@ export function TableAndExportPane({
                         {pt.refAImgPath ? (
                           <ThumbButton
                             src={pt.refAImgPath}
-                            alt={`Riferimento A punto ${idx + 1}`}
+                            alt={`Riferimento punto rilevato ${idx + 1}`}
                             onClick={() =>
                               onPreviewPhoto(
                                 pt.refAImgPath!,
@@ -463,6 +439,7 @@ export function TableAndExportPane({
       {editingPoint && (
         <EditPointDialog
           point={editingPoint}
+          planCount={Math.max(planImgPaths.length, editingPoint.planIndex)}
           onDismiss={() => setEditingPoint(null)}
           onEditPlanPosition={(updated) => {
             setEditingPoint(null);
@@ -501,11 +478,13 @@ function ThumbButton({
 
 function EditPointDialog({
   point,
+  planCount,
   onDismiss,
   onEditPlanPosition,
   onSave,
 }: {
   point: SurveyPoint;
+  planCount: number;
   onDismiss: () => void;
   onEditPlanPosition: (updated: SurveyPoint) => void;
   onSave: (updated: SurveyPoint) => void;
@@ -555,13 +534,26 @@ function EditPointDialog({
           <div className="space-y-2 rounded-xl border border-[#A8A29E]/40 bg-[#F1EFEA] p-2.5 dark:border-[#57534E]/60 dark:bg-[#292420]">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                VD (Dislivello, m)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={vd}
+                onChange={(e) => setVd(e.target.value)}
+                placeholder="0.000"
+                className="h-10 w-full rounded-lg border border-[#A8A29E]/60 bg-[#FAF9F6] px-3 font-mono text-sm font-bold text-[#1C1917] focus:border-[#EA580C] focus:outline-none dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
                 HA (Angolo orizzontale)
               </label>
               <input
                 type="text"
                 value={ha}
                 onChange={(e) => setHa(e.target.value)}
-                placeholder="000°00'00&quot;"
+                placeholder="0.0000 G"
                 className="h-10 w-full rounded-lg border border-[#A8A29E]/60 bg-[#FAF9F6] px-3 font-mono text-sm font-bold text-[#1C1917] focus:border-[#EA580C] focus:outline-none dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4]"
               />
             </div>
@@ -574,19 +566,6 @@ function EditPointDialog({
                 inputMode="decimal"
                 value={hd}
                 onChange={(e) => setHd(e.target.value)}
-                placeholder="0.000"
-                className="h-10 w-full rounded-lg border border-[#A8A29E]/60 bg-[#FAF9F6] px-3 font-mono text-sm font-bold text-[#1C1917] focus:border-[#EA580C] focus:outline-none dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4]"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
-                VD (Dislivello, m)
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={vd}
-                onChange={(e) => setVd(e.target.value)}
                 placeholder="0.000"
                 className="h-10 w-full rounded-lg border border-[#A8A29E]/60 bg-[#FAF9F6] px-3 font-mono text-sm font-bold text-[#1C1917] focus:border-[#EA580C] focus:outline-none dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#F5F5F4]"
               />
@@ -605,7 +584,7 @@ function EditPointDialog({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
-              A punto
+              3. PUNTO RILEVATO
             </label>
             <input
               type="text"
@@ -645,8 +624,8 @@ function EditPointDialog({
           </div>
 
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[#A8A29E]/45 bg-[#F1EFEA] p-2.5 dark:border-[#57534E]/60 dark:bg-[#292420]">
-            <div className="inline-flex rounded-lg bg-[#FAF9F6] p-0.5 dark:bg-[#1E1B18]">
-              {([1, 2] as PlanIndex[]).map((idx) => {
+            <div className="flex flex-wrap gap-0.5 rounded-lg bg-[#FAF9F6] p-0.5 dark:bg-[#1E1B18]">
+              {Array.from({ length: Math.max(2, planCount) }, (_, i) => i + 1).map((idx) => {
                 const selected = planIndex === idx;
                 return (
                   <button
@@ -658,9 +637,9 @@ function EditPointDialog({
                         setPlanParams(null);
                       }
                     }}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs whitespace-nowrap ${
                       selected
-                        ? 'border border-[#DC2626]/60 bg-white font-bold text-[#DC2626] dark:bg-[#292420] dark:text-[#FCA5A5]'
+                        ? 'border border-[#2563EB]/60 bg-white font-bold text-[#2563EB] dark:bg-[#292420] dark:text-[#60A5FA]'
                         : 'text-[#57534E] dark:text-[#A8A29E]'
                     }`}
                   >

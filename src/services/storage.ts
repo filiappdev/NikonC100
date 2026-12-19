@@ -1,6 +1,8 @@
 import {
   DEFAULT_CROSSHAIR_PARAMS,
   formatLocalDateTimeInput,
+  getProjectPlans,
+  normalizePlanIndex,
   PhotoSource,
   PlanIndex,
   SurveyPoint,
@@ -76,7 +78,7 @@ export function normalizeStations(raw: LegacyStationHolder): SurveyStation[] {
           name: typeof obj.name === 'string' ? obj.name : '',
           height: typeof obj.height === 'string' ? obj.height : '',
           groundElevation: typeof (obj as { groundElevation?: unknown }).groundElevation === 'string' ? (obj as { groundElevation?: unknown }).groundElevation as string : '',
-          planIndex: obj.planIndex === 2 ? 2 : 1,
+          planIndex: normalizePlanIndex(obj.planIndex),
           planParams: validParams,
         };
       });
@@ -111,6 +113,7 @@ export function createNewProjectObject(
   overrides: Partial<SurveyProject> & LegacyStationHolder = {},
 ): SurveyProject {
   const now = Date.now();
+  const planImgPaths = getProjectPlans(overrides);
   return {
     id: overrides.id ?? createProjectId(),
     projectTitle: overrides.projectTitle ?? '',
@@ -118,8 +121,9 @@ export function createNewProjectObject(
     startCoordinates: overrides.startCoordinates ?? '',
     stations: normalizeStations(overrides),
     distoModel: overrides.distoModel ?? 'CLASSIC',
-    plan1ImgPath: overrides.plan1ImgPath ?? null,
-    plan2ImgPath: overrides.plan2ImgPath ?? null,
+    plan1ImgPath: planImgPaths[0] ?? null,
+    plan2ImgPath: planImgPaths[1] ?? null,
+    planImgPaths,
     status: overrides.status ?? 'ACTIVE',
     createdAtMillis: overrides.createdAtMillis ?? now,
     updatedAtMillis: overrides.updatedAtMillis ?? now,
@@ -158,7 +162,7 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 function normalizePoint(raw: Partial<SurveyPoint>, fallbackProjectId: string): SurveyPoint {
-  const planIndex: PlanIndex = raw.planIndex === 2 ? 2 : 1;
+  const planIndex: PlanIndex = normalizePlanIndex(raw.planIndex);
   return {
     id: Number(raw.id ?? 0),
     projectId:

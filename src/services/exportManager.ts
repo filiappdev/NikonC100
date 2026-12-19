@@ -1,6 +1,8 @@
 import JSZip from 'jszip';
 import {
   ExportFormat,
+  getProjectPlans,
+  normalizePlanIndex,
   SurveyPoint,
   SurveyStation,
   getDistoLabel,
@@ -14,7 +16,6 @@ import { dataUrlToUint8Array, loadImage } from './imageUtils';
 import {
   computeSurveyGeometry,
   formatRelGroundQuotaLabel,
-  formatStationGroundQuotaLabel,
   SurveyGeometryResult,
 } from './surveyGeometry';
 import {
@@ -41,9 +42,9 @@ function buildHeaders(stations: SurveyStation[]): string[] {
     'Codice_Punto',
     'Data_Ora',
     'Modello_Disto',
+    'VD_m',
     'HA',
     'HD_m',
-    'VD_m',
     'Quota_Z_m',
     'Quota_terra_rel_ST1',
     ...stationHeaders,
@@ -109,21 +110,21 @@ async function buildXlsxBytes(
   points: SurveyPoint[],
   metadata: SurveyExportMetadata | undefined,
   geometry: SurveyGeometryResult,
-  plan1Composite: string | null,
-  plan2Composite: string | null,
+  planComposites: (string | null)[],
 ): Promise<Uint8Array> {
   const stations = getNormalizedExportStations(metadata);
   const headers = buildHeaders(stations);
   const refAColIdx = headers.length - 1;
 
-  const stationCells: XlsxCell[] = stations.flatMap((st) => {
-    const gStr = (st.groundElevation ?? '').trim().replace(',', '.');
-    const gNum = parseNumericMeasure(gStr);
+  const stationCells: XlsxCell[] = stations.flatMap((st, sIdx) => {
+    const computedGround = geometry.stations[sIdx]?.z;
     const hStr = st.height.trim().replace(',', '.');
     const hNum = parseNumericMeasure(hStr);
     return [
       { type: 'text', value: st.name.trim() },
-      gNum !== null ? { type: 'number', value: gNum } : { type: 'text', value: gStr },
+      computedGround !== undefined && Number.isFinite(computedGround)
+        ? { type: 'number', value: Number(computedGround.toFixed(3)) }
+        : { type: 'text', value: (st.groundElevation ?? '').trim().replace(',', '.') },
       hNum !== null ? { type: 'number', value: hNum } : { type: 'text', value: hStr },
     ];
   });
@@ -172,13 +173,13 @@ async function buildXlsxBytes(
         { type: 'text', value: code },
         { type: 'text', value: formatIsoLocal(pt.timestampMillis) },
         { type: 'text', value: getDistoLabel(pt.distoModel) },
+        numericVd !== null
+          ? { type: 'number', value: numericVd }
+          : { type: 'text', value: vdStr },
         { type: 'text', value: pt.ha.trim() },
         numericHd !== null
           ? { type: 'number', value: numericHd }
           : { type: 'text', value: hdStr },
-        numericVd !== null
-          ? { type: 'number', value: numericVd }
-          : { type: 'text', value: vdStr },
         { type: 'number', value: Number(zVal.toFixed(3)) },
         { type: 'number', value: Number(relZVal.toFixed(3)) },
         ...stationCells,
@@ -207,7 +208,11 @@ async function buildXlsxBytes(
   const planRowHeights: Record<number, number> = { 1: 24 };
   let cursorRow0 = 1;
 
-  if (!plan1Composite && !plan2Composite) {
+  const nonNullPlans = planComposites
+    .map((img, i) => ({ img, num: i + 1 }))
+    .filter((entry): entry is { img: string; num: number } => Boolean(entry.img));
+
+  if (nonNullPlans.length === 0) {
     planRows.push([
       {
         type: 'text',
@@ -215,44 +220,28 @@ async function buildXlsxBytes(
       },
     ]);
   } else {
-    if (plan1Composite) {
-      planRows.push([{ type: 'text', value: 'Planimetria 1', bold: true }]);
+    for (const entry of nonNullPlans) {
+      while (planRows.length < cursorRow0) {
+        planRows.push([]);
+      }
+      planRows.push([{ type: 'text', value: `Planimetria ${entry.num}`, bold: true }]);
       const imgRow0 = cursorRow0 + 1;
-      const dims1 = await getFittedDimensions(plan1Composite, 920, 620);
+      const dims = await getFittedDimensions(entry.img, 920, 620);
       planImages.push({
         col: 0,
         row: imgRow0,
-        widthPx: dims1.widthPx,
-        heightPx: dims1.heightPx,
+        widthPx: dims.widthPx,
+        heightPx: dims.heightPx,
         colOffPx: 8,
         rowOffPx: 6,
-        data: dataUrlToUint8Array(plan1Composite),
+        data: dataUrlToUint8Array(entry.img),
         ext: 'jpg',
       });
-      const spanRows = Math.ceil(dims1.heightPx / 20) + 2;
+      const spanRows = Math.ceil(dims.heightPx / 20) + 2;
       for (let i = 0; i < spanRows; i++) {
         planRows.push([]);
       }
       cursorRow0 += 1 + spanRows;
-    }
-
-    if (plan2Composite) {
-      while (planRows.length < cursorRow0) {
-        planRows.push([]);
-      }
-      planRows.push([{ type: 'text', value: 'Planimetria 2', bold: true }]);
-      const imgRow0 = cursorRow0 + 1;
-      const dims2 = await getFittedDimensions(plan2Composite, 920, 620);
-      planImages.push({
-        col: 0,
-        row: imgRow0,
-        widthPx: dims2.widthPx,
-        heightPx: dims2.heightPx,
-        colOffPx: 8,
-        rowOffPx: 6,
-        data: dataUrlToUint8Array(plan2Composite),
-        ext: 'jpg',
-      });
     }
   }
 
@@ -269,8 +258,8 @@ async function buildXlsxBytes(
       name: 'Planimetria',
       headers: [
         'Planimetria rilievo',
-        'Pin BLU = Stazioni (nome + quota)',
-        'Pin ROSSO = Punti (nome + quota)',
+        'Triangolo ROSSO = Stazioni (nome + quota)',
+        'Target BLU = Punti (nome + quota)',
       ],
       rows: planRows,
       colWidths: [28, 32, 32],
@@ -290,11 +279,16 @@ function buildCsvString(
   const stations = getNormalizedExportStations(metadata);
   const headers = buildHeaders(stations);
   const lines: string[] = [`\uFEFF${headers.join(';')}`];
-  const stationFields = stations.flatMap((st) => [
-    st.name.trim(),
-    (st.groundElevation ?? '').trim().replace(',', '.'),
-    st.height.trim().replace(',', '.'),
-  ]);
+  const stationFields = stations.flatMap((st, sIdx) => {
+    const computedGround = geometry.stations[sIdx]?.z;
+    return [
+      st.name.trim(),
+      computedGround !== undefined && Number.isFinite(computedGround)
+        ? computedGround.toFixed(3)
+        : (st.groundElevation ?? '').trim().replace(',', '.'),
+      st.height.trim().replace(',', '.'),
+    ];
+  });
 
   points.forEach((pt, idx) => {
     const code = formatCode(idx);
@@ -307,9 +301,9 @@ function buildCsvString(
       code,
       formatIsoLocal(pt.timestampMillis),
       getDistoLabel(pt.distoModel),
+      vdStr,
       pt.ha.trim(),
       hdStr,
-      vdStr,
       zVal.toFixed(3),
       relZVal.toFixed(3),
       ...stationFields,
@@ -334,6 +328,7 @@ export interface SurveyExportMetadata {
   stations?: SurveyStation[];
   plan1ImgPath?: string | null;
   plan2ImgPath?: string | null;
+  planImgPaths?: (string | null)[];
 }
 
 function buildJsonString(
@@ -343,18 +338,30 @@ function buildJsonString(
   geometry: SurveyGeometryResult,
 ): string {
   const stations = getNormalizedExportStations(metadata);
+  const plans = getProjectPlans({
+    plan1ImgPath: metadata?.plan1ImgPath,
+    plan2ImgPath: metadata?.plan2ImgPath,
+    planImgPaths: metadata?.planImgPaths,
+  });
   const stazioniPayload = stations.map((st, idx) => {
-    const gVal = parseNumericMeasure(st.groundElevation ?? '') ?? 0;
+    const gVal = Number((geometry.stations[idx]?.z ?? 0).toFixed(3));
     return {
       stazione: idx + 1,
       descrizione: st.name.trim(),
       quota_terra_m: gVal,
       altezza_m: parseNumericMeasure(st.height.trim()) ?? st.height.trim(),
-      quota_z_m: Number((geometry.stations[idx]?.z ?? 0).toFixed(3)),
-      planimetria: st.planParams ? `PLAN ${st.planIndex === 2 ? 2 : 1}` : null,
+      quota_z_m: gVal,
+      planimetria: st.planParams ? `PLAN ${normalizePlanIndex(st.planIndex)}` : null,
       plan_x_pct: st.planParams ? Number(st.planParams.xPct.toFixed(1)) : null,
       plan_y_pct: st.planParams ? Number(st.planParams.yPct.toFixed(1)) : null,
     };
+  });
+
+  const planimetrieMap: Record<string, string> = {};
+  plans.forEach((p, idx) => {
+    planimetrieMap[`planimetria_${idx + 1}`] = p
+      ? `planimetrie/planimetria_${idx + 1}.jpg`
+      : '';
   });
 
   const payload = {
@@ -362,8 +369,9 @@ function buildJsonString(
     data_ora_rilievo: metadata?.surveyDateTime?.trim() || formatIsoLocal(Date.now()),
     coordinate_inizio: metadata?.startCoordinates?.trim() || '',
     stazioni: stazioniPayload,
-    planimetria_1: metadata?.plan1ImgPath ? 'planimetrie/planimetria_1.jpg' : '',
-    planimetria_2: metadata?.plan2ImgPath ? 'planimetrie/planimetria_2.jpg' : '',
+    planimetria_1: plans[0] ? 'planimetrie/planimetria_1.jpg' : '',
+    planimetria_2: plans[1] ? 'planimetrie/planimetria_2.jpg' : '',
+    planimetrie: planimetrieMap,
     esportato_il: formatIsoLocal(Date.now()),
     punti: points.map((pt, idx) => {
       const code = formatCode(idx);
@@ -376,9 +384,9 @@ function buildJsonString(
         Codice_Punto: code,
         Data_Ora: formatIsoLocal(pt.timestampMillis),
         Modello_Disto: getDistoLabel(pt.distoModel),
+        VD_m: numericVd,
         HA: pt.ha.trim(),
         HD_m: numericHd,
-        VD_m: numericVd,
         Quota_Z_m: pose ? Number(pose.z.toFixed(3)) : 0,
         Quota_terra_rel_ST1: pose ? Number(pose.relGroundElevation.toFixed(3)) : 0,
         X_m: pose ? Number(pose.x.toFixed(3)) : 0,
@@ -413,27 +421,27 @@ function triggerDownload(blob: Blob, fileName: string): void {
 export async function generateAnnotatedPlanimetrie(
   points: SurveyPoint[],
   stations: SurveyStation[],
-  plan1ImgPath: string | null | undefined,
-  plan2ImgPath: string | null | undefined,
-): Promise<{ plan1Composite: string | null; plan2Composite: string | null }> {
+  planImgPaths: (string | null | undefined)[],
+): Promise<(string | null)[]> {
   const geometry = computeSurveyGeometry(points, stations);
 
-  const stationMarkersFor = (planIdx: 1 | 2): PlanCompositeMarker[] =>
+  const stationMarkersFor = (planIdx: number): PlanCompositeMarker[] =>
     stations
       .map((st, idx) => ({ st, idx, pose: geometry.stations[idx] }))
       .filter(
         (entry) =>
           entry.st.planParams != null &&
-          (entry.st.planIndex === 2 ? 2 : 1) === planIdx,
+          normalizePlanIndex(entry.st.planIndex) === planIdx,
       )
       .map((entry) => ({
         params: entry.st.planParams!,
         label: entry.st.name.trim() || `STAZIONE ${entry.idx + 1}`,
-        subLabel: formatStationGroundQuotaLabel(entry.st),
-        color: 'blue' as const,
+        subLabel: formatRelGroundQuotaLabel(entry.pose?.z ?? 0),
+        color: 'red' as const,
+        kind: 'station' as const,
       }));
 
-  const pointMarkersFor = (planIdx: 1 | 2): PlanCompositeMarker[] =>
+  const pointMarkersFor = (planIdx: number): PlanCompositeMarker[] =>
     points
       .map((pt, idx) => ({
         pt,
@@ -445,28 +453,21 @@ export async function generateAnnotatedPlanimetrie(
         params: entry.pt.planParams!,
         label: entry.pt.toPoint.trim() || entry.code,
         subLabel: formatRelGroundQuotaLabel(entry.pose?.relGroundElevation ?? 0),
-        color: 'red' as const,
+        color: 'blue' as const,
+        kind: 'point' as const,
       }));
 
-  const plan1Markers: PlanCompositeMarker[] = [
-    ...stationMarkersFor(1),
-    ...pointMarkersFor(1),
-  ];
-  const plan2Markers: PlanCompositeMarker[] = [
-    ...stationMarkersFor(2),
-    ...pointMarkersFor(2),
-  ];
-
-  const [plan1Composite, plan2Composite] = await Promise.all([
-    plan1ImgPath
-      ? renderCompositePlanDataUrl(plan1ImgPath, plan1Markers, 0.9)
-      : Promise.resolve(null),
-    plan2ImgPath
-      ? renderCompositePlanDataUrl(plan2ImgPath, plan2Markers, 0.9)
-      : Promise.resolve(null),
-  ]);
-
-  return { plan1Composite, plan2Composite };
+  return Promise.all(
+    planImgPaths.map((imgPath, i) => {
+      if (!imgPath) return Promise.resolve(null);
+      const planIdx = i + 1;
+      const markers: PlanCompositeMarker[] = [
+        ...stationMarkersFor(planIdx),
+        ...pointMarkersFor(planIdx),
+      ];
+      return renderCompositePlanDataUrl(imgPath, markers, 0.9);
+    }),
+  );
 }
 
 export async function exportSurveyFile(
@@ -487,21 +488,19 @@ export async function exportSurveyFile(
     return fileName;
   }
 
-  const { plan1Composite, plan2Composite } = await generateAnnotatedPlanimetrie(
+  const plans = getProjectPlans({
+    plan1ImgPath: metadata?.plan1ImgPath,
+    plan2ImgPath: metadata?.plan2ImgPath,
+    planImgPaths: metadata?.planImgPaths,
+  });
+  const planComposites = await generateAnnotatedPlanimetrie(
     points,
     stations,
-    metadata?.plan1ImgPath,
-    metadata?.plan2ImgPath,
+    plans,
   );
 
   if (format === 'XLSX') {
-    const bytes = await buildXlsxBytes(
-      points,
-      metadata,
-      geometry,
-      plan1Composite,
-      plan2Composite,
-    );
+    const bytes = await buildXlsxBytes(points, metadata, geometry, planComposites);
     const fileName = `${baseName}.xlsx`;
     const blob = new Blob([bytes.buffer as ArrayBuffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -516,24 +515,20 @@ export async function exportSurveyFile(
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     triggerDownload(blob, fileName);
 
-    if (plan1Composite) {
+    let delayMs = 250;
+    planComposites.forEach((comp, idx) => {
+      if (!comp) return;
+      const num = idx + 1;
+      const wait = delayMs;
+      delayMs += 250;
       window.setTimeout(() => {
-        const arr = dataUrlToUint8Array(plan1Composite);
+        const arr = dataUrlToUint8Array(comp);
         triggerDownload(
           new Blob([arr.buffer as ArrayBuffer], { type: 'image/jpeg' }),
-          `${baseName}_planimetria_1.jpg`,
+          `${baseName}_planimetria_${num}.jpg`,
         );
-      }, 250);
-    }
-    if (plan2Composite) {
-      window.setTimeout(() => {
-        const arr = dataUrlToUint8Array(plan2Composite);
-        triggerDownload(
-          new Blob([arr.buffer as ArrayBuffer], { type: 'image/jpeg' }),
-          `${baseName}_planimetria_2.jpg`,
-        );
-      }, 500);
-    }
+      }, wait);
+    });
     return fileName;
   }
 
@@ -546,7 +541,7 @@ export async function exportSurveyFile(
   zip.file(`${baseName}.dxf`, buildSurveyDxfString(geometry));
   zip.file(
     `${baseName}.xlsx`,
-    await buildXlsxBytes(points, metadata, geometry, plan1Composite, plan2Composite),
+    await buildXlsxBytes(points, metadata, geometry, planComposites),
   );
 
   points.forEach((pt, idx) => {
@@ -562,18 +557,13 @@ export async function exportSurveyFile(
     }
   });
 
-  if (plan1Composite) {
+  planComposites.forEach((comp, idx) => {
+    if (!comp) return;
     zip.file(
-      `planimetrie/${baseName}_planimetria_1.jpg`,
-      dataUrlToUint8Array(plan1Composite),
+      `planimetrie/${baseName}_planimetria_${idx + 1}.jpg`,
+      dataUrlToUint8Array(comp),
     );
-  }
-  if (plan2Composite) {
-    zip.file(
-      `planimetrie/${baseName}_planimetria_2.jpg`,
-      dataUrlToUint8Array(plan2Composite),
-    );
-  }
+  });
 
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   const fileName = `${baseName}_pacchetto_completo.zip`;

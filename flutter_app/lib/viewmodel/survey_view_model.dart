@@ -1147,14 +1147,14 @@ class SurveyViewModel extends ChangeNotifier {
           measure: nextHd.isNotEmpty ? nextHd : _draft.measure,
         );
         final parts = <String>[
+          if (reading.vd.isNotEmpty) 'VD: ${reading.vd} m',
           if (reading.ha.isNotEmpty) 'HA: ${reading.ha}',
           if (reading.hd.isNotEmpty) 'HD: ${reading.hd} m',
-          if (reading.vd.isNotEmpty) 'VD: ${reading.vd} m',
         ];
         notifyMessage('OCR C-100: ${parts.join(' · ')}');
       } else {
         notifyMessage(
-          'Valori HA/HD/VD non rilevati chiaramente: inseriscili a mano.',
+          'Valori VD/HA/HD non rilevati chiaramente: inseriscili a mano.',
         );
       }
     } catch (_) {

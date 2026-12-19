@@ -35,10 +35,13 @@ export function PlanPointModal({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
-  const isBlue = target.markerColor === 'blue';
-  const hasBothPlans = Boolean(
-    target.availablePlans?.plan1 && target.availablePlans?.plan2,
-  );
+  const isStation = target.kind
+    ? target.kind === 'station'
+    : target.markerColor === 'red';
+  const uploadedPlanIndices = (target.availablePlans ?? [])
+    .map((img, i) => (img ? i + 1 : 0))
+    .filter((n) => n > 0);
+  const hasMultiplePlans = uploadedPlanIndices.length >= 2;
 
   useEffect(() => {
     setParams(target.initialParams ?? { ...DEFAULT_PLAN_CROSSHAIR_PARAMS });
@@ -78,7 +81,7 @@ export function PlanPointModal({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    // Draw existing saved markers (blue stations + red points) on this floor plan first
+    // Draw existing saved markers (red stations + blue points) on this floor plan first
     target.existingMarkers.forEach((marker) => {
       drawPlanMarkerOverlay(
         ctx,
@@ -88,22 +91,27 @@ export function PlanPointModal({
         marker.label || marker.code,
         {
           isSecondary: true,
-          color: marker.color ?? 'red',
+          color: marker.color ?? 'blue',
+          kind: marker.kind ?? (marker.color === 'red' ? 'station' : 'point'),
           subLabel: marker.subLabel,
         },
       );
     });
 
-    // Draw active pin (blue for station, red for point)
+    // Draw active symbol (red triangle for station, blue quadrant target for point)
     drawPlanMarkerOverlay(
       ctx,
       width,
       height,
       params,
-      target.labelText.trim() || (isBlue ? 'Stazione' : 'Punto'),
-      { color: isBlue ? 'blue' : 'red', subLabel: target.subLabel },
+      target.labelText.trim() || (isStation ? 'ST1' : 'Punto'),
+      {
+        color: isStation ? 'red' : 'blue',
+        kind: isStation ? 'station' : 'point',
+        subLabel: target.subLabel,
+      },
     );
-  }, [params, target, isBlue]);
+  }, [params, target, isStation]);
 
   useEffect(() => {
     redrawOverlay();
@@ -146,36 +154,36 @@ export function PlanPointModal({
             <h2 className="flex items-center gap-1.5 truncate text-base font-bold">
               <MapPin
                 className={`h-4 w-4 shrink-0 ${
-                  isBlue ? 'text-[#60A5FA]' : 'text-[#F87171]'
+                  isStation ? 'text-[#F87171]' : 'text-[#60A5FA]'
                 }`}
               />
               <span className="truncate">
-                {isBlue
-                  ? `Pin Stazione su Planimetria ${target.planIndex}`
-                  : `Pin Punto su Planimetria ${target.planIndex}`}
+                {isStation
+                  ? `Stazione su Planimetria ${target.planIndex}`
+                  : `Punto su Planimetria ${target.planIndex}`}
               </span>
             </h2>
             <p className="truncate text-xs text-[#D6D3D1]">
-              {isBlue
-                ? `Pin BLU stazione: "${target.labelText.trim() || 'Stazione'}"`
-                : `Pin ROSSO punto: "${target.labelText.trim() || 'Punto'}"${target.subLabel ? ` · ▽ ${target.subLabel}` : ''}`}
+              {isStation
+                ? `Triangolo ROSSO stazione: "${target.labelText.trim() || 'ST1'}"${target.subLabel ? ` · ${target.subLabel}` : ''}`
+                : `Target BLU punto: "${target.labelText.trim() || 'Punto'}"${target.subLabel ? ` · ${target.subLabel}` : ''}`}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {hasBothPlans && onSwitchPlan && (
-            <div className="inline-flex rounded-xl border border-white/20 bg-white/10 p-0.5">
-              {([1, 2] as PlanIndex[]).map((idx) => (
+          {hasMultiplePlans && onSwitchPlan && (
+            <div className="inline-flex flex-wrap gap-0.5 rounded-xl border border-white/20 bg-white/10 p-0.5">
+              {uploadedPlanIndices.map((idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => onSwitchPlan(idx)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
                     target.planIndex === idx
-                      ? isBlue
-                        ? 'bg-[#2563EB] text-white'
-                        : 'bg-[#DC2626] text-white'
+                      ? isStation
+                        ? 'bg-[#DC2626] text-white'
+                        : 'bg-[#2563EB] text-white'
                       : 'text-[#D6D3D1] hover:text-white'
                   }`}
                 >
@@ -189,7 +197,7 @@ export function PlanPointModal({
             <button
               type="button"
               onClick={onRemoveMarker}
-              title="Rimuovi pin dalla planimetria"
+              title="Rimuovi simbolo dalla planimetria"
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#F87171]/50 px-3 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#DC2626]/20"
             >
               <Trash2 className="h-4 w-4" />
@@ -200,9 +208,9 @@ export function PlanPointModal({
       </div>
 
       <p className="px-4 pb-2 text-center text-[13px] text-[#D6D3D1]">
-        Tocca o trascina sulla planimetria per posizionare il pin{' '}
-        <span className={isBlue ? 'font-bold text-[#60A5FA]' : 'font-bold text-[#F87171]'}>
-          {isBlue ? 'BLU (stazione)' : 'ROSSO (punto)'}
+        Tocca o trascina sulla planimetria per posizionare il simbolo{' '}
+        <span className={isStation ? 'font-bold text-[#F87171]' : 'font-bold text-[#60A5FA]'}>
+          {isStation ? 'ROSSO (stazione)' : 'BLU (punto)'}
         </span>
       </p>
 
@@ -226,7 +234,7 @@ export function PlanPointModal({
             draggingRef.current = false;
           }}
           className={`relative max-h-full max-w-full cursor-crosshair touch-none overflow-hidden rounded-[14px] border-2 bg-[#1C1917] ${
-            isBlue ? 'border-[#2563EB]' : 'border-[#DC2626]'
+            isStation ? 'border-[#DC2626]' : 'border-[#2563EB]'
           }`}
         >
           <img
@@ -289,9 +297,9 @@ export function PlanPointModal({
               type="button"
               onClick={() => onConfirm(params, target.planIndex)}
               className={`flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-extrabold text-white transition-colors ${
-                isBlue
-                  ? 'bg-[#2563EB] hover:bg-[#1D4ED8]'
-                  : 'bg-[#6E8B6B] hover:bg-[#5E785B]'
+                isStation
+                  ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
+                  : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
               }`}
             >
               <Check className="h-4 w-4" />

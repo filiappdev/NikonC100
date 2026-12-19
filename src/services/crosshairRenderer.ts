@@ -135,69 +135,98 @@ export function drawCrosshairOverlay(
   ctx.restore();
 }
 
-const STATION_BLUE_HEX = '#2563EB';
-const STATION_BLUE_DARK = '#1D4ED8';
+const POINT_BLUE_HEX = '#2563EB';
+const POINT_BLUE_DARK = '#1D4ED8';
+const STATION_RED_HEX = '#DC2626';
+const STATION_RED_DARK = '#991B1B';
 
-function drawMapPinShape(
+/**
+ * Classic topographic Station symbol (matches attached reference):
+ * Red equilateral triangle outline + thin dashed red crosshair + small red center circle & solid dot.
+ */
+function drawStationTriangleSymbol(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  pinHeight: number,
-  fillHex: string,
-  strokeHex: string,
+  size: number,
+  primaryColor: string,
 ): void {
-  const r = pinHeight * 0.34;
-  const headY = cy - pinHeight + r;
+  const triR = size * 0.44;
+  const topY = cy - triR;
+  const baseY = cy + triR * 0.56;
+  const halfBase = triR * 0.88;
+  const armLength = size * 0.86;
+  const centerCircleR = Math.max(3, size * 0.145);
+  const centerDotR = Math.max(1.5, size * 0.055);
+  const strokeW = Math.max(1.8, size * 0.052);
+  const dashW = Math.max(1.0, size * 0.025);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
-  ctx.shadowBlur = Math.max(2, pinHeight * 0.14);
-  ctx.shadowOffsetY = Math.max(1, pinHeight * 0.06);
 
+  // Subtle white halo behind dashed lines & triangle for legibility over dark/busy plans
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Thin dashed crosshair extending past triangle edges
+  ctx.setLineDash([Math.max(4, size * 0.14), Math.max(2.5, size * 0.085)]);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = dashW + 1.4;
   ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.bezierCurveTo(
-    cx - r * 0.45,
-    cy - pinHeight * 0.32,
-    cx - r,
-    headY + r * 0.55,
-    cx - r,
-    headY,
-  );
-  ctx.arc(cx, headY, r, Math.PI, 0, false);
-  ctx.bezierCurveTo(
-    cx + r,
-    headY + r * 0.55,
-    cx + r * 0.45,
-    cy - pinHeight * 0.32,
-    cx,
-    cy,
-  );
-  ctx.closePath();
-
-  ctx.fillStyle = fillHex;
-  ctx.fill();
-
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = Math.max(1.5, pinHeight * 0.08);
-  ctx.strokeStyle = '#FFFFFF';
+  ctx.moveTo(cx, cy - armLength);
+  ctx.lineTo(cx, cy + armLength);
+  ctx.moveTo(cx - armLength, cy);
+  ctx.lineTo(cx + armLength, cy);
   ctx.stroke();
 
+  ctx.globalAlpha = 0.78;
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = dashW;
   ctx.beginPath();
-  ctx.arc(cx, headY, r * 0.38, 0, Math.PI * 2);
+  ctx.moveTo(cx, cy - armLength);
+  ctx.lineTo(cx, cy + armLength);
+  ctx.moveTo(cx - armLength, cy);
+  ctx.lineTo(cx + armLength, cy);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+
+  // Equilateral triangle outline (white halo + solid red stroke)
+  ctx.beginPath();
+  ctx.moveTo(cx, topY);
+  ctx.lineTo(cx + halfBase, baseY);
+  ctx.lineTo(cx - halfBase, baseY);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = strokeW + 2;
+  ctx.stroke();
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = strokeW;
+  ctx.stroke();
+
+  // Small inner circle outline + solid center dot
+  ctx.beginPath();
+  ctx.arc(cx, cy, centerCircleR, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = Math.max(1.2, size * 0.036);
+  ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(1.8, pinHeight * 0.075), 0, Math.PI * 2);
-  ctx.fillStyle = strokeHex;
+  ctx.arc(cx, cy, centerDotR, 0, Math.PI * 2);
+  ctx.fillStyle = primaryColor;
   ctx.fill();
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = Math.max(1, pinHeight * 0.04);
-  ctx.stroke();
+
   ctx.restore();
 }
 
+/**
+ * Classic topographic Survey Point target symbol (matches attached reference):
+ * Blue quadrant-shaded circle (top-left & bottom-right filled) + solid crosshair + small white center circle.
+ */
 function drawQuarterShadedTarget(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -206,38 +235,14 @@ function drawQuarterShadedTarget(
   primaryColor: string,
 ): void {
   ctx.save();
-  const radius = size * 0.42;
+  const radius = size * 0.36;
+  const armLength = size * 0.72;
+  const hairW = Math.max(1.2, size * 0.032);
+  const ringW = Math.max(1.5, size * 0.042);
 
-  // Outer circle background (white)
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.strokeStyle = primaryColor;
-  ctx.lineWidth = Math.max(2, size * 0.05);
-  ctx.stroke();
-
-  // Quadrants: top-right and bottom-left shaded with primaryColor (red)
-  ctx.fillStyle = primaryColor;
-  
-  // Top-right quadrant
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, radius, -Math.PI / 2, 0, false);
-  ctx.closePath();
-  ctx.fill();
-
-  // Bottom-left quadrant
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, radius, Math.PI / 2, Math.PI, false);
-  ctx.closePath();
-  ctx.fill();
-
-  // Crosshairs extending out
-  const armLength = size * 0.78;
-  ctx.strokeStyle = primaryColor;
-  ctx.lineWidth = Math.max(2, size * 0.045);
+  // Subtle white halo behind crosshair lines for legibility on dark drawings
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = hairW + 1.6;
   ctx.beginPath();
   ctx.moveTo(cx, cy - armLength);
   ctx.lineTo(cx, cy + armLength);
@@ -245,67 +250,77 @@ function drawQuarterShadedTarget(
   ctx.lineTo(cx + armLength, cy);
   ctx.stroke();
 
-  // Center dot
+  // Thin solid crosshairs extending out
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = hairW;
   ctx.beginPath();
-  ctx.arc(cx, cy, radius * 0.16, 0, Math.PI * 2);
+  ctx.moveTo(cx, cy - armLength);
+  ctx.lineTo(cx, cy + armLength);
+  ctx.moveTo(cx - armLength, cy);
+  ctx.lineTo(cx + armLength, cy);
+  ctx.stroke();
+
+  // Outer circle background (white) with white halo
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = ringW + 1.6;
+  ctx.stroke();
+
+  // Quadrants: top-left (PI -> 3PI/2) and bottom-right (0 -> PI/2) filled with primaryColor (blue)
+  ctx.fillStyle = primaryColor;
+
+  // Top-left quadrant
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, radius, Math.PI, Math.PI * 1.5, false);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottom-right quadrant
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, radius, 0, Math.PI / 2, false);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp outer ring stroke
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = ringW;
+  ctx.stroke();
+
+  // Center hollow white circle with primaryColor outline
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(2.2, radius * 0.2), 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = primaryColor;
-  ctx.lineWidth = Math.max(1.5, size * 0.03);
+  ctx.lineWidth = Math.max(1.2, size * 0.032);
   ctx.stroke();
 
   ctx.restore();
 }
 
-function drawElevationSymbol(
+function drawCadHaloText(
   ctx: CanvasRenderingContext2D,
+  text: string,
   x: number,
   y: number,
-  size: number,
-  color: string,
+  fillColor: string,
+  maxWidth: number,
+  haloWidth: number,
 ): void {
-  const w = size * 1.1;
-  const triH = size * 0.82;
-  const cx = x + w / 2;
-  const apexY = y + triH;
-  const datumY = y + size * 0.92;
-
-  ctx.save();
-  // White fill for whole inverted triangle
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(cx, apexY);
-  ctx.closePath();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-
-  // Left half shaded solid (classic CAD/survey elevation benchmark symbol)
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(cx, y);
-  ctx.lineTo(cx, apexY);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-
-  // Triangle outline
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(cx, apexY);
-  ctx.closePath();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1.1, size * 0.11);
   ctx.lineJoin = 'round';
-  ctx.stroke();
-
-  // Horizontal elevation datum bar at apex
-  ctx.beginPath();
-  ctx.moveTo(x - w * 0.1, datumY);
-  ctx.lineTo(x + w * 1.1, datumY);
-  ctx.stroke();
-  ctx.restore();
+  ctx.miterLimit = 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.lineWidth = haloWidth;
+  ctx.strokeText(text, x, y, maxWidth);
+  ctx.fillStyle = fillColor;
+  ctx.fillText(text, x, y, maxWidth);
 }
 
 export function drawPlanMarkerOverlay(
@@ -314,102 +329,80 @@ export function drawPlanMarkerOverlay(
   h: number,
   params: CrosshairParams,
   labelText: string,
-  options?: { isSecondary?: boolean; color?: 'red' | 'blue'; subLabel?: string },
+  options?: {
+    isSecondary?: boolean;
+    color?: 'red' | 'blue';
+    kind?: 'station' | 'point';
+    subLabel?: string;
+  },
 ): void {
   if (w <= 0 || h <= 0) return;
   const isSecondary = Boolean(options?.isSecondary);
-  const isBlue = options?.color === 'blue';
-  const fillHex = isBlue ? STATION_BLUE_HEX : DISTO_RED_HEX;
-  const textHex = isBlue ? STATION_BLUE_DARK : isSecondary ? '#991B1B' : DISTO_RED_HEX;
+  // Convention: Station = RED triangle; Point = BLUE quadrant target
+  const isStation = options?.kind
+    ? options.kind === 'station'
+    : options?.color !== 'blue';
+  const fillHex = isStation ? STATION_RED_HEX : POINT_BLUE_HEX;
+  const labelHex = isStation ? (isSecondary ? '#7F1D1D' : '#111827') : isSecondary ? '#1E3A8A' : '#111827';
+  const subHex = isStation ? STATION_RED_DARK : POINT_BLUE_DARK;
 
   ctx.save();
   if (isSecondary) {
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.88;
   }
 
   const cx = (w * params.xPct) / 100;
   const cy = (h * params.yPct) / 100;
   const minSide = Math.min(w, h);
-  const symbolSize = Math.max(22, Math.min(90, minSide * 0.08 * params.scale));
+  const symbolSize = Math.max(24, Math.min(96, minSide * 0.088 * params.scale));
 
-  if (isBlue) {
-    drawMapPinShape(ctx, cx, cy, symbolSize, fillHex, textHex);
+  if (isStation) {
+    drawStationTriangleSymbol(ctx, cx, cy, symbolSize, fillHex);
   } else {
     drawQuarterShadedTarget(ctx, cx, cy, symbolSize, fillHex);
   }
 
   const cleanLabel = labelText.trim();
-  const cleanSub = options?.subLabel?.trim() ?? '';
+  const rawSub = options?.subLabel?.trim() ?? '';
+  // Display clean CAD elevation value (e.g. "+0.00" or "-0.82") without leading "q="
+  const cleanSub = rawSub.replace(/^q\s*=\s*/i, '');
+
   if (cleanLabel || cleanSub) {
-    const fontSize = Math.max(11, Math.min(30, Math.round(minSide * 0.023)));
-    const subFontSize = Math.max(9, Math.round(fontSize * 0.84));
-    const padX = Math.max(6, Math.round(fontSize * 0.45));
-    const padY = Math.max(3, Math.round(fontSize * 0.28));
-    const lineGap = cleanLabel && cleanSub ? Math.max(3, Math.round(fontSize * 0.2)) : 0;
-    const maxTextW = Math.max(80, w * 0.44);
+    const mainFontSize = Math.max(11, Math.min(28, Math.round(symbolSize * 0.4)));
+    const subFontSize = Math.max(9, Math.min(22, Math.round(symbolSize * 0.3)));
+    const haloW = Math.max(3, Math.round(mainFontSize * 0.28));
+    const maxTextW = Math.max(70, w * 0.35);
 
-    const elevIconSize = cleanSub ? Math.max(8, Math.round(subFontSize * 0.95)) : 0;
-    const elevIconW = cleanSub ? elevIconSize * 1.15 : 0;
-    const elevGap = cleanSub ? Math.max(4, Math.round(subFontSize * 0.35)) : 0;
-
-    ctx.font = `700 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.font = `700 ${mainFontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     const mainWidth = cleanLabel ? Math.min(maxTextW, ctx.measureText(cleanLabel).width) : 0;
 
     ctx.font = `600 ${subFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    const subTextMaxW = Math.max(40, maxTextW - elevIconW - elevGap);
-    const subTextWidth = cleanSub
-      ? Math.min(subTextMaxW, ctx.measureText(cleanSub).width)
-      : 0;
-    const subRowWidth = cleanSub ? elevIconW + elevGap + subTextWidth : 0;
+    const subWidth = cleanSub ? Math.min(maxTextW, ctx.measureText(cleanSub).width) : 0;
+    const neededW = Math.max(mainWidth, subWidth);
 
-    const textW = Math.max(mainWidth, subRowWidth);
-    const boxW = textW + padX * 2;
-    const contentH =
-      (cleanLabel ? fontSize : 0) + lineGap + (cleanSub ? subFontSize : 0);
-    const boxH = contentH + padY * 2;
+    const sideOffset = symbolSize * (isStation ? 0.52 : 0.46);
+    const placeLeft = cx + sideOffset + neededW + 6 > w && cx - sideOffset - neededW - 6 >= 4;
+    const textX = placeLeft ? cx - sideOffset : cx + sideOffset;
 
-    // Position caption centered horizontally UNDER the pin/target
-    const bottomExtent = isBlue ? 0 : symbolSize * 0.78;
-    const topExtent = isBlue ? symbolSize : symbolSize * 0.78;
-    const gap = Math.max(5, symbolSize * 0.18);
+    ctx.textAlign = placeLeft ? 'right' : 'left';
+    ctx.textBaseline = 'middle';
 
-    let boxX = cx - boxW / 2;
-    boxX = Math.max(4, Math.min(w - boxW - 4, boxX));
-
-    let boxY = cy + bottomExtent + gap;
-    if (boxY + boxH > h - 4) {
-      boxY = cy - topExtent - gap - boxH;
-    }
-    boxY = Math.max(4, Math.min(h - boxH - 4, boxY));
-
-    const radius = Math.max(4, Math.round(fontSize * 0.3));
-    ctx.fillStyle = isSecondary
-      ? 'rgba(255, 255, 255, 0.9)'
-      : 'rgba(255, 255, 255, 0.97)';
-    ctx.strokeStyle = fillHex;
-    ctx.lineWidth = Math.max(1.5, minSide * 0.0028);
-
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, radius);
-    ctx.fill();
-    ctx.stroke();
-
-    let textCursorY = boxY + padY;
-    ctx.textBaseline = 'top';
     if (cleanLabel) {
-      ctx.font = `700 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      ctx.fillStyle = textHex;
-      const labelDrawX = boxX + (boxW - mainWidth) / 2;
-      ctx.fillText(cleanLabel, labelDrawX, textCursorY, maxTextW);
-      textCursorY += fontSize + lineGap;
+      const labelY = Math.max(
+        mainFontSize * 0.65,
+        Math.min(h - mainFontSize * 0.65, cy - symbolSize * (isStation ? 0.42 : 0.46)),
+      );
+      ctx.font = `700 ${mainFontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      drawCadHaloText(ctx, cleanLabel, textX, labelY, labelHex, maxTextW, haloW);
     }
+
     if (cleanSub) {
-      const subStartX = boxX + (boxW - subRowWidth) / 2;
-      const iconTopY = textCursorY + Math.max(0, (subFontSize - elevIconSize) / 2);
-      drawElevationSymbol(ctx, subStartX, iconTopY, elevIconSize, '#334155');
+      const subY = Math.max(
+        subFontSize * 0.65,
+        Math.min(h - subFontSize * 0.65, cy + symbolSize * (isStation ? 0.48 : 0.48)),
+      );
       ctx.font = `600 ${subFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.fillStyle = '#1E293B';
-      ctx.fillText(cleanSub, subStartX + elevIconW + elevGap, textCursorY, subTextMaxW);
+      drawCadHaloText(ctx, cleanSub, textX, subY, subHex, maxTextW, Math.max(2.5, haloW * 0.85));
     }
   }
 
@@ -443,6 +436,7 @@ export interface PlanCompositeMarker {
   label: string;
   subLabel?: string;
   color?: 'red' | 'blue';
+  kind?: 'station' | 'point';
 }
 
 export async function renderCompositePlanDataUrl(
@@ -463,6 +457,7 @@ export async function renderCompositePlanDataUrl(
   markers.forEach((m) => {
     drawPlanMarkerOverlay(ctx, w, h, m.params, m.label, {
       color: m.color,
+      kind: m.kind,
       subLabel: m.subLabel,
     });
   });

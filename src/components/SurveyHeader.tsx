@@ -20,7 +20,13 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { PhotoSource, ProjectStatus, SurveyStation } from '../types/survey';
+import {
+  MAX_PLAN_COUNT,
+  normalizePlanIndex,
+  PhotoSource,
+  ProjectStatus,
+  SurveyStation,
+} from '../types/survey';
 
 export interface HeaderUserProfile {
   email: string | null;
@@ -36,10 +42,10 @@ interface SurveyHeaderProps {
   surveyDateTime: string;
   startCoordinates: string;
   stations: SurveyStation[];
+  computedStationGrounds?: number[];
   isLocating: boolean;
   photoSource: PhotoSource;
-  plan1ImgPath: string | null;
-  plan2ImgPath: string | null;
+  planImgPaths: (string | null)[];
   isDarkTheme: boolean;
   user: HeaderUserProfile | null;
   isAuthBusy: boolean;
@@ -53,8 +59,10 @@ interface SurveyHeaderProps {
   onOpenStationPlanMarker: (index: number) => void;
   onCaptureCoordinates: () => void;
   onPhotoSourceChanged: (source: PhotoSource) => void;
-  onCapturePlan: (planNumber: 1 | 2) => void;
-  onRemovePlan: (planNumber: 1 | 2) => void;
+  onCapturePlan: (planNumber: number) => void;
+  onRemovePlan: (planNumber: number) => void;
+  onAddPlan: () => void;
+  onRemovePlanSlot: (planNumber: number) => void;
   onPreviewPhoto: (path: string, title: string) => void;
   onUnlockProject: () => void;
   onOpenProjectsManager: () => void;
@@ -71,10 +79,10 @@ export function SurveyHeader({
   surveyDateTime,
   startCoordinates,
   stations,
+  computedStationGrounds,
   isLocating,
   photoSource,
-  plan1ImgPath,
-  plan2ImgPath,
+  planImgPaths,
   isDarkTheme,
   user,
   isAuthBusy,
@@ -90,6 +98,8 @@ export function SurveyHeader({
   onPhotoSourceChanged,
   onCapturePlan,
   onRemovePlan,
+  onAddPlan,
+  onRemovePlanSlot,
   onPreviewPhoto,
   onUnlockProject,
   onOpenProjectsManager,
@@ -157,13 +167,13 @@ export function SurveyHeader({
           />
         </div>
 
-        <div className="relative flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 px-4 py-3 sm:flex-nowrap sm:py-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="relative flex flex-wrap items-center justify-between gap-x-2 gap-y-2 px-3 py-2.5 sm:flex-nowrap sm:px-4 sm:py-3.5">
+          <div className="flex shrink-0 items-center gap-2 sm:min-w-0 sm:flex-1 sm:gap-3">
             {/* Nikon + C-100 aligned dual brand badge + instrument figurine + signature */}
-            <div className="flex shrink-0 items-center gap-2.5">
-              <div className="flex shrink-0 flex-col items-start gap-1">
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                  <div className="flex h-7 w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+              <div className="flex shrink-0 flex-col items-start gap-0.5 sm:gap-1">
+                <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                  <div className="flex h-7 w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/85 bg-white px-1 shadow-[0_2px_10px_rgba(0,0,0,0.28)] sm:h-10 sm:w-[92px] sm:px-1.5">
                     {!nikonImgFailed ? (
                       <img
                         src="/assets/aistudio/image_7b55822c.png"
@@ -178,7 +188,7 @@ export function SurveyHeader({
                     )}
                   </div>
 
-                  <div className="flex h-7 w-[66px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
+                  <div className="flex h-7 w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/25 bg-[#232323] shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:h-10 sm:w-[95px]">
                     {!c100ImgFailed ? (
                       <img
                         src="/assets/aistudio/image_905ea4cd.png"
@@ -194,14 +204,14 @@ export function SurveyHeader({
                   </div>
                 </div>
 
-                <span className="pl-0.5 text-[11px] font-bold italic tracking-[0.12em] text-[#EA7C2A] drop-shadow-[0_1px_1px_rgba(0,0,0,0.38)] lowercase">
+                <span className="pl-0.5 text-[10px] font-bold italic tracking-[0.1em] text-[#EA7C2A] drop-shadow-[0_1px_1px_rgba(0,0,0,0.38)] lowercase sm:text-[11px] sm:tracking-[0.12em]">
                   filmec engineering
                 </span>
               </div>
 
               {/* Instrument Figurine / Thumbnail in Station Box */}
               <div
-                className="flex h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
+                className="flex h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
                 onClick={() => onPreviewPhoto('/assets/aistudio/Foto_strumento_nikon_c100_29713cb5.png', 'Stazione Totale Nikon C-100')}
                 title="Tocca per ingrandire figurina Nikon C-100"
               >
@@ -214,7 +224,7 @@ export function SurveyHeader({
 
               {/* Filmec Engineering FE Cube Logo Badge */}
               <div
-                className="flex h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
+                className="flex h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-white/40 bg-white shadow-md sm:h-12 sm:w-12 cursor-zoom-in"
                 onClick={() => onPreviewPhoto('/assets/aistudio/Logo_reparto_nuove_esperienze_20a2f86e.jpeg', 'Filmec Engineering - Reparto Nuove Esperienze')}
                 title="Tocca per ingrandire logo Filmec Engineering"
               >
@@ -236,7 +246,7 @@ export function SurveyHeader({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
             {user ? (
               <div ref={menuContainerRef} className="relative">
                 <button
@@ -245,7 +255,7 @@ export function SurveyHeader({
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                   title={user.email ? `Account Google: ${user.email}` : 'Account Google'}
-                  className="flex h-10 items-center gap-2 rounded-xl border border-white/35 bg-black/18 pr-2.5 pl-1.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-black/28 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB923C]"
+                  className="flex h-9 items-center gap-1.5 rounded-xl border border-white/35 bg-black/18 pr-2 pl-1 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-black/28 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB923C] sm:h-10 sm:gap-2 sm:pr-2.5 sm:pl-1.5"
                 >
                   <div className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EA580C] text-white">
                     {user.photoURL && !avatarFailed ? (
@@ -355,7 +365,7 @@ export function SurveyHeader({
                 disabled={isAuthBusy}
                 title="Accedi con account Google"
                 aria-label="Accedi con Google"
-                className="flex h-10 items-center gap-2 rounded-xl border border-white/35 bg-black/18 px-3 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-black/28 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB923C]"
+                className="flex h-9 w-9 items-center justify-center gap-2 rounded-xl border border-white/35 bg-black/18 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-black/28 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB923C] sm:h-10 sm:w-auto sm:px-3"
               >
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20">
                   {isAuthBusy ? (
@@ -364,7 +374,9 @@ export function SurveyHeader({
                     <UserIcon className="h-3.5 w-3.5" />
                   )}
                 </span>
-                <span>{isAuthBusy ? 'Accesso...' : 'Accedi'}</span>
+                <span className="hidden sm:inline">
+                  {isAuthBusy ? 'Accesso...' : 'Accedi'}
+                </span>
               </button>
             )}
 
@@ -601,9 +613,15 @@ export function SurveyHeader({
                   value={st.groundElevation ?? ''}
                   disabled={isClosed}
                   onChange={(e) => onStationChanged(idx, { groundElevation: e.target.value })}
-                  placeholder="0.00"
+                  placeholder={(() => {
+                    const gz = computedStationGrounds?.[idx];
+                    if (gz === undefined || !Number.isFinite(gz)) return '0.00';
+                    const rounded = Math.abs(gz) < 0.0005 ? 0 : gz;
+                    return `${rounded > 0 ? '+' : ''}${rounded.toFixed(2)}`;
+                  })()}
+                  title={`Quota terra rel. ST1 (${idx === 0 ? 'riferimento 0.00' : 'calcolata o inserita manualmente'})`}
                   aria-label={`${label} quota terra stazione in metri`}
-                  className="h-10 w-full rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-1 text-right font-mono text-xs font-semibold tabular-nums text-[#1C1917] placeholder:font-sans placeholder:text-[11px] placeholder:font-normal placeholder:text-[#57534E]/70 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/70 dark:focus:border-[#FB923C]"
+                  className="h-10 w-full rounded-xl border border-[#A8A29E]/60 bg-[#FAF9F6] px-1 text-right font-mono text-xs font-semibold tabular-nums text-[#1C1917] placeholder:font-mono placeholder:text-xs placeholder:font-semibold placeholder:text-[#57534E]/80 focus:border-[#EA580C] focus:outline-none disabled:opacity-65 dark:border-[#57534E] dark:bg-[#292420] dark:text-[#F5F5F4] dark:placeholder:text-[#A8A29E]/80 dark:focus:border-[#FB923C]"
                 />
 
                 <div className="flex items-center gap-1">
@@ -632,22 +650,22 @@ export function SurveyHeader({
                     disabled={isClosed}
                     onClick={() => onOpenStationPlanMarker(idx)}
                     title={
-                      plan1ImgPath || plan2ImgPath
+                      planImgPaths.some(Boolean)
                         ? st.planParams
-                          ? `Pin blu su Planimetria ${st.planIndex === 2 ? 2 : 1} (tocca per spostare)`
-                          : `Posiziona pin blu ${label} su planimetria`
+                          ? `Simbolo rosso stazione su Planimetria ${normalizePlanIndex(st.planIndex)} (tocca per spostare)`
+                          : `Posiziona simbolo rosso ${label} su planimetria`
                         : 'Carica prima la planimetria a inizio lavoro'
                     }
-                    aria-label={`Posiziona pin blu ${label} su planimetria`}
+                    aria-label={`Posiziona simbolo rosso ${label} su planimetria`}
                     className={`flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                       st.planParams
-                        ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                        : 'border-[#2563EB]/45 bg-[#2563EB]/10 text-[#2563EB] hover:bg-[#2563EB]/18 dark:border-[#60A5FA]/50 dark:bg-[#2563EB]/20 dark:text-[#60A5FA]'
+                        ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                        : 'border-[#DC2626]/45 bg-[#DC2626]/10 text-[#DC2626] hover:bg-[#DC2626]/18 dark:border-[#F87171]/50 dark:bg-[#DC2626]/20 dark:text-[#F87171]'
                     }`}
                   >
                     <MapPin className="h-3.5 w-3.5 shrink-0" />
                     <span className="hidden sm:inline">
-                      {st.planParams ? `P${st.planIndex === 2 ? 2 : 1}` : 'Pin'}
+                      {st.planParams ? `P${normalizePlanIndex(st.planIndex)}` : 'Pin'}
                     </span>
                   </button>
                   {idx > 0 && !isClosed && (
@@ -679,36 +697,46 @@ export function SurveyHeader({
           )}
         </div>
 
-        {/* Planimetrie loaded once at start of survey */}
+        {/* Planimetrie loaded once at start of survey (dynamic 2, 3, 4+ with + button) */}
         <div className="space-y-2 rounded-xl border border-[#A8A29E]/35 bg-[#F1EFEA]/70 p-2.5 dark:border-[#57534E]/50 dark:bg-[#292420]/60">
-          <p className="text-[11px] font-bold tracking-wide text-[#57534E] dark:text-[#A8A29E]">
-            Planimetrie rilievo (carica ad inizio lavoro)
-          </p>
-          <PlanimetriaHeaderRow
-            label="Planimetria 1"
-            planNumber={1}
-            imagePath={plan1ImgPath}
-            photoSource={photoSource}
-            disabled={isClosed}
-            onCapture={() => onCapturePlan(1)}
-            onRemove={() => onRemovePlan(1)}
-            onPreview={() => {
-              if (plan1ImgPath) onPreviewPhoto(plan1ImgPath, 'Planimetria 1');
-            }}
-          />
-
-          <PlanimetriaHeaderRow
-            label="Planimetria 2"
-            planNumber={2}
-            imagePath={plan2ImgPath}
-            photoSource={photoSource}
-            disabled={isClosed}
-            onCapture={() => onCapturePlan(2)}
-            onRemove={() => onRemovePlan(2)}
-            onPreview={() => {
-              if (plan2ImgPath) onPreviewPhoto(plan2ImgPath, 'Planimetria 2');
-            }}
-          />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold tracking-wide text-[#57534E] dark:text-[#A8A29E]">
+              Planimetrie rilievo (carica ad inizio lavoro)
+            </p>
+            {!isClosed && (
+              <button
+                type="button"
+                onClick={onAddPlan}
+                disabled={planImgPaths.length >= MAX_PLAN_COUNT}
+                title="Aggiungi una nuova planimetria"
+                aria-label="Aggiungi planimetria"
+                className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#EA580C]/45 bg-[#EA580C]/10 px-2 text-[11px] font-bold text-[#EA580C] whitespace-nowrap transition-colors hover:bg-[#EA580C]/18 disabled:opacity-50 dark:border-[#FB923C]/50 dark:bg-[#FB923C]/15 dark:text-[#FB923C] dark:hover:bg-[#FB923C]/25"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>Aggiungi</span>
+              </button>
+            )}
+          </div>
+          {planImgPaths.map((imgPath, idx) => {
+            const planNumber = idx + 1;
+            return (
+              <PlanimetriaHeaderRow
+                key={planNumber}
+                label={`Planimetria ${planNumber}`}
+                planNumber={planNumber}
+                imagePath={imgPath}
+                photoSource={photoSource}
+                disabled={isClosed}
+                canRemoveSlot={planNumber > 2 && !isClosed}
+                onCapture={() => onCapturePlan(planNumber)}
+                onRemove={() => onRemovePlan(planNumber)}
+                onRemoveSlot={() => onRemovePlanSlot(planNumber)}
+                onPreview={() => {
+                  if (imgPath) onPreviewPhoto(imgPath, `Planimetria ${planNumber}`);
+                }}
+              />
+            );
+          })}
         </div>
       </div>
     </section>
@@ -717,12 +745,14 @@ export function SurveyHeader({
 
 interface PlanimetriaHeaderRowProps {
   label: string;
-  planNumber: 1 | 2;
+  planNumber: number;
   imagePath: string | null;
   photoSource: PhotoSource;
   disabled: boolean;
+  canRemoveSlot: boolean;
   onCapture: () => void;
   onRemove: () => void;
+  onRemoveSlot: () => void;
   onPreview: () => void;
 }
 
@@ -732,15 +762,30 @@ function PlanimetriaHeaderRow({
   imagePath,
   photoSource,
   disabled,
+  canRemoveSlot,
   onCapture,
   onRemove,
+  onRemoveSlot,
   onPreview,
 }: PlanimetriaHeaderRowProps) {
   return (
     <div className="flex items-center justify-between gap-2 pt-0.5">
-      <span className="min-w-0 truncate text-xs font-semibold tracking-wide text-[#57534E] dark:text-[#A8A29E]">
-        {label}
-      </span>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate text-xs font-semibold tracking-wide text-[#57534E] dark:text-[#A8A29E]">
+          {label}
+        </span>
+        {canRemoveSlot && (
+          <button
+            type="button"
+            onClick={onRemoveSlot}
+            aria-label={`Elimina riga Planimetria ${planNumber}`}
+            title={`Elimina riga Planimetria ${planNumber}`}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[#DC2626] transition-colors hover:bg-[#DC2626]/12 dark:text-[#F87171]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
 
       <div className="flex shrink-0 items-center gap-2">
         {imagePath && (

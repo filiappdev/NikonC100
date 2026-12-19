@@ -41,6 +41,7 @@ class ExportManager {
     final stationHeaders = <String>[
       for (var idx = 0; idx < stations.length; idx++) ...[
         'Stazione_${idx + 1}',
+        'Stazione_${idx + 1}_Quota_Terra_m',
         'Stazione_${idx + 1}_Altezza_m',
       ],
     ];
@@ -49,10 +50,11 @@ class ExportManager {
       'Codice_Punto',
       'Data_Ora',
       'Modello_Disto',
+      'VD_m',
       'HA',
       'HD_m',
-      'VD_m',
       'Quota_Z_m',
+      'Quota_terra_rel_ST1',
       ...stationHeaders,
       'Misura_da_punto',
       'A_punto',
@@ -118,12 +120,14 @@ class ExportManager {
           final label = pt.toPoint.trim().isNotEmpty
               ? pt.toPoint.trim()
               : _formatCode(i);
-          final vdVal = pt.vd.trim();
+          final pose = i < geometry.points.length ? geometry.points[i] : null;
           markers.add(
             PlanCompositeMarker(
               params: pt.planParams!,
               label: label,
-              subLabel: vdVal.isNotEmpty ? 'VD $vdVal m' : '',
+              subLabel: pose != null
+                  ? formatRelGroundQuotaLabel(pose.relGroundElevation)
+                  : '',
               color: PlanMarkerColor.red,
             ),
           );
@@ -311,13 +315,28 @@ class ExportManager {
     final refAColIdx = headers.length - 1;
 
     final stationCells = <XlsxCell>[
-      for (final st in stations) ...[
-        XlsxTextCell(st.name.trim()),
+      for (var sIdx = 0; sIdx < stations.length; sIdx++) ...[
+        XlsxTextCell(stations[sIdx].name.trim()),
         () {
-          final numH = double.tryParse(st.height.trim().replaceAll(',', '.'));
+          final computedGround = sIdx < geometry.stations.length
+              ? geometry.stations[sIdx].z
+              : null;
+          if (computedGround != null && computedGround.isFinite) {
+            return XlsxNumberCell(
+              double.parse(computedGround.toStringAsFixed(3)),
+            );
+          }
+          return XlsxTextCell(
+            stations[sIdx].groundElevation.trim().replaceAll(',', '.'),
+          );
+        }(),
+        () {
+          final numH = double.tryParse(
+            stations[sIdx].height.trim().replaceAll(',', '.'),
+          );
           return numH != null
               ? XlsxNumberCell(numH)
-              : XlsxTextCell(st.height.trim());
+              : XlsxTextCell(stations[sIdx].height.trim());
         }(),
       ],
     ];
@@ -326,7 +345,7 @@ class ExportManager {
       if (idx == 0) return 6.0;
       if (idx == 1) return 14.0;
       if (idx == refAColIdx) return 26.0;
-      if (idx >= 4 && idx <= 7) return 16.0;
+      if (idx >= 4 && idx <= 8) return 16.0;
       return 22.0;
     });
 
@@ -345,6 +364,9 @@ class ExportManager {
       final numericPrism = double.tryParse(prismStr);
       final zVal =
           idx < geometry.points.length ? geometry.points[idx].z : 0.0;
+      final relZVal = idx < geometry.points.length
+          ? geometry.points[idx].relGroundElevation
+          : 0.0;
 
       if (pt.refAImgPath != null && pt.refAImgPath!.isNotEmpty) {
         final f = File(pt.refAImgPath!);
@@ -373,10 +395,11 @@ class ExportManager {
         XlsxTextCell(code),
         XlsxTextCell(_formatIso(pt.timestampMillis)),
         XlsxTextCell(pt.distoModel.label),
+        numericVd != null ? XlsxNumberCell(numericVd) : XlsxTextCell(vdStr),
         XlsxTextCell(pt.ha.trim()),
         numericHd != null ? XlsxNumberCell(numericHd) : XlsxTextCell(hdStr),
-        numericVd != null ? XlsxNumberCell(numericVd) : XlsxTextCell(vdStr),
         XlsxNumberCell(double.parse(zVal.toStringAsFixed(3))),
+        XlsxNumberCell(double.parse(relZVal.toStringAsFixed(3))),
         ...stationCells,
         XlsxTextCell(pt.fromPoint),
         XlsxTextCell(pt.toPoint),
@@ -466,9 +489,12 @@ class ExportManager {
     final headers = _buildHeaders(stations);
     final sb = StringBuffer('\uFEFF')..writeln(headers.join(';'));
     final stationFields = <String>[
-      for (final st in stations) ...[
-        st.name.trim(),
-        st.height.trim().replaceAll(',', '.'),
+      for (var sIdx = 0; sIdx < stations.length; sIdx++) ...[
+        stations[sIdx].name.trim(),
+        sIdx < geometry.stations.length
+            ? geometry.stations[sIdx].z.toStringAsFixed(3)
+            : stations[sIdx].groundElevation.trim().replaceAll(',', '.'),
+        stations[sIdx].height.trim().replaceAll(',', '.'),
       ],
     ];
 
@@ -477,15 +503,19 @@ class ExportManager {
       final code = _formatCode(idx);
       final zVal =
           idx < geometry.points.length ? geometry.points[idx].z : 0.0;
+      final relZVal = idx < geometry.points.length
+          ? geometry.points[idx].relGroundElevation
+          : 0.0;
       final fields = [
         '${idx + 1}',
         code,
         _formatIso(pt.timestampMillis),
         pt.distoModel.label,
+        pt.vd.trim().replaceAll(',', '.'),
         pt.ha.trim(),
         pt.effectiveHd.replaceAll(',', '.'),
-        pt.vd.trim().replaceAll(',', '.'),
         zVal.toStringAsFixed(3),
+        relZVal.toStringAsFixed(3),
         ...stationFields,
         pt.fromPoint,
         pt.toPoint,
@@ -525,6 +555,7 @@ class ExportManager {
           'altezza_m':
               double.tryParse(st.height.trim().replaceAll(',', '.')) ??
                   st.height.trim(),
+          'quota_terra_m': double.parse(zVal.toStringAsFixed(3)),
           'quota_z_m': double.parse(zVal.toStringAsFixed(3)),
           'planimetria': st.planParams != null ? 'PLAN ${st.planIndex}' : null,
           'plan_x_pct': st.planParams != null
@@ -546,10 +577,13 @@ class ExportManager {
         'Codice_Punto': code,
         'Data_Ora': _formatIso(pt.timestampMillis),
         'Modello_Disto': pt.distoModel.label,
+        'VD_m': double.tryParse(pt.vd.trim().replaceAll(',', '.')),
         'HA': pt.ha.trim(),
         'HD_m': double.tryParse(pt.effectiveHd.replaceAll(',', '.')),
-        'VD_m': double.tryParse(pt.vd.trim().replaceAll(',', '.')),
         'Quota_Z_m': pose != null ? double.parse(pose.z.toStringAsFixed(3)) : 0,
+        'Quota_terra_rel_ST1': pose != null
+            ? double.parse(pose.relGroundElevation.toStringAsFixed(3))
+            : 0,
         'X_m': pose != null ? double.parse(pose.x.toStringAsFixed(3)) : 0,
         'Y_m': pose != null ? double.parse(pose.y.toStringAsFixed(3)) : 0,
         'Misura_da_punto': pt.fromPoint,

@@ -2,7 +2,35 @@ export type DistoModel = 'CLASSIC' | 'D5';
 
 export type PhotoSource = 'CAMERA' | 'GALLERY';
 
-export type PlanIndex = 1 | 2;
+export type PlanIndex = number;
+
+export const DEFAULT_PLAN_COUNT = 2;
+export const MAX_PLAN_COUNT = 20;
+
+export function normalizePlanIndex(raw: unknown, max: number = MAX_PLAN_COUNT): PlanIndex {
+  const n = typeof raw === 'number' ? Math.trunc(raw) : Number(raw);
+  if (Number.isFinite(n) && n >= 1 && n <= max) return n;
+  return 1;
+}
+
+export function getProjectPlans(project: {
+  plan1ImgPath?: string | null;
+  plan2ImgPath?: string | null;
+  planImgPaths?: (string | null)[];
+}): (string | null)[] {
+  if (Array.isArray(project.planImgPaths) && project.planImgPaths.length >= DEFAULT_PLAN_COUNT) {
+    return project.planImgPaths.map((p) => (typeof p === 'string' && p ? p : null));
+  }
+  return [project.plan1ImgPath ?? null, project.plan2ImgPath ?? null];
+}
+
+export function getPlanImageAt(
+  plans: (string | null)[],
+  planIndex: PlanIndex,
+): string | null {
+  if (planIndex < 1 || planIndex > plans.length) return null;
+  return plans[planIndex - 1] ?? null;
+}
 
 export type ProjectStatus = 'ACTIVE' | 'CLOSED';
 
@@ -48,6 +76,7 @@ export interface SurveyProject {
   distoModel: DistoModel;
   plan1ImgPath: string | null;
   plan2ImgPath: string | null;
+  planImgPaths?: (string | null)[];
   status: ProjectStatus;
   createdAtMillis: number;
   updatedAtMillis: number;
@@ -108,6 +137,7 @@ export interface PlanExistingMarker {
   subLabel?: string;
   params: CrosshairParams;
   color?: 'red' | 'blue';
+  kind?: 'station' | 'point';
 }
 
 export interface PlanEditTarget {
@@ -120,7 +150,8 @@ export interface PlanEditTarget {
   existingPointId?: number;
   stationIndex?: number;
   markerColor?: 'red' | 'blue';
-  availablePlans?: { plan1: string | null; plan2: string | null };
+  kind?: 'station' | 'point';
+  availablePlans?: (string | null)[];
 }
 
 export interface SurveyDraftState {
@@ -169,7 +200,6 @@ export type CameraCaptureMode =
   | 'SCREEN_OCR'
   | 'REF_DA_CROSSHAIR'
   | 'REF_A_CROSSHAIR'
-  | 'PLAN_1'
-  | 'PLAN_2';
+  | `PLAN_${number}`;
 
 export type ExportFormat = 'XLSX' | 'CSV' | 'DXF' | 'ZIP';

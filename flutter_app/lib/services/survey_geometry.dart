@@ -30,6 +30,7 @@ class ComputedPointPose {
     required this.x,
     required this.y,
     required this.z,
+    required this.relGroundElevation,
     required this.originX,
     required this.originY,
     required this.originZ,
@@ -43,6 +44,7 @@ class ComputedPointPose {
   final double x;
   final double y;
   final double z;
+  final double relGroundElevation;
   final double originX;
   final double originY;
   final double originZ;
@@ -71,10 +73,23 @@ double? parseMetricNumber(String? raw) {
   return (numVal != null && numVal.isFinite) ? numVal : null;
 }
 
+/// Parses Horizontal Angle (HA) into decimal degrees.
+/// Supports Gon (`300.5 G`, `399.9998G` -> `* 0.9`), DMS (`123°45'12"`, `123 45 12`),
+/// and bare decimal degrees (`123.45`).
 double? parseHorizontalAngleDeg(String? raw) {
   if (raw == null) return null;
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return null;
+
+  final gonMatch = RegExp(
+    r'^([+-]?\d+(?:[.,]\d+)?)\s*(?:gon|g)$',
+    caseSensitive: false,
+  ).firstMatch(trimmed);
+  if (gonMatch != null) {
+    final gon =
+        double.tryParse((gonMatch.group(1) ?? '').replaceAll(',', '.'));
+    return (gon != null && gon.isFinite) ? gon * 0.9 : null;
+  }
 
   final dmsMatch = RegExp(
     r'''^([+-]?\d+(?:[.,]\d+)?)\s*[°d\s]\s*(\d+(?:[.,]\d+)?)?\s*['′m\s]?\s*(\d+(?:[.,]\d+)?)?\s*["″s]?$''',
@@ -110,6 +125,35 @@ String formatQuotaLabel(double z) {
   return 'Q: $sign${rounded.toStringAsFixed(3)} m';
 }
 
+String formatRelGroundQuotaLabel(double val) {
+  if (!val.isFinite) return 'q=0.00';
+  final rounded = val.abs() < 0.0005 ? 0.0 : val;
+  final sign = rounded > 0 ? '+' : '';
+  return 'q=$sign${rounded.toStringAsFixed(2)}';
+}
+
+int _matchStationIndex(
+  String? text,
+  List<ComputedStationPose> stations, {
+  bool allowBareNumber = true,
+}) {
+  final norm = (text ?? '').trim().toLowerCase();
+  if (norm.isEmpty) return -1;
+  for (final cs in stations) {
+    final n = cs.index + 1;
+    if (cs.label.toLowerCase() == norm ||
+        'stazione $n' == norm ||
+        'staz $n' == norm ||
+        'staz. $n' == norm ||
+        'st$n' == norm ||
+        's$n' == norm ||
+        (allowBareNumber && '$n' == norm)) {
+      return cs.index;
+    }
+  }
+  return -1;
+}
+
 SurveyGeometryResult computeSurveyGeometry(
   List<SurveyPoint> points,
   List<SurveyStation> stations,
@@ -126,6 +170,7 @@ SurveyGeometryResult computeSurveyGeometry(
           ? st.name.trim()
           : 'STAZIONE ${idx + 1}';
       final hi = parseMetricNumber(st.height) ?? 0.0;
+      final manualGround = parseMetricNumber(st.groundElevation);
       var x = idx * 40.0;
       var y = 0.0;
 
@@ -144,28 +189,80 @@ SurveyGeometryResult computeSurveyGeometry(
         height: hi,
         x: x,
         y: y,
-        z: 0.0,
+        z: manualGround ?? 0.0,
         hasExplicitPlanPin: st.planParams != null,
       );
     },
   );
 
-  ComputedStationPose? findStationByFromText(String fromText) {
-    final norm = fromText.trim().toLowerCase();
-    if (norm.isEmpty) return computedStations.first;
-    for (final cs in computedStations) {
-      final defaultTag = 'stazione ${cs.index + 1}';
-      final shortTag = 'st${cs.index + 1}';
-      if (cs.label.toLowerCase() == norm ||
-          defaultTag == norm ||
-          shortTag == norm ||
-          '${cs.index + 1}' == norm) {
-        return cs;
+  // Pass 1: Resolve station ground elevations relative to ST1.
+  // Supports explicit groundElevation, inverse backsight (ST2 -> s1/ST1:
+  // Q_ST2 = Q_ST1 - (h_st2 + vd - hp)), and foresight (ST1 -> s2/ST2).
+  // Never treats bare numeric detail points ('1', '2', ...) as station targets.
+  final stationResolved = List<bool>.generate(
+    safeStations.length,
+    (idx) => idx == 0 || parseMetricNumber(safeStations[idx].groundElevation) != null,
+  );
+
+  for (var round = 0; round < computedStations.length; round++) {
+    var changed = false;
+
+    // 1A: Prefer backsight links first (e.g. ST2 shooting s1 / ST1)
+    for (final pt in points) {
+      final fromIdxRaw = _matchStationIndex(pt.fromPoint, computedStations, allowBareNumber: true);
+      final fromIdx =
+          fromIdxRaw >= 0 ? fromIdxRaw : (pt.fromPoint.trim().isNotEmpty ? -1 : 0);
+      final toIdx = _matchStationIndex(pt.toPoint, computedStations, allowBareNumber: false);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) continue;
+      if (!stationResolved[fromIdx] && stationResolved[toIdx]) {
+        final vd = parseMetricNumber(pt.vd) ?? 0.0;
+        final hp = parseMetricNumber(pt.prismHeight) ?? 0.0;
+        final dz = computedStations[fromIdx].height + vd - hp;
+        computedStations[fromIdx].z = computedStations[toIdx].z - dz;
+        stationResolved[fromIdx] = true;
+        final hd = parseMetricNumber(pt.effectiveHd);
+        final haDeg = parseHorizontalAngleDeg(pt.ha);
+        if (hd != null && !computedStations[fromIdx].hasExplicitPlanPin) {
+          final haRad = ((haDeg ?? 0.0) * math.pi) / 180.0;
+          computedStations[fromIdx].x =
+              computedStations[toIdx].x - hd * math.sin(haRad);
+          computedStations[fromIdx].y =
+              computedStations[toIdx].y - hd * math.cos(haRad);
+        }
+        changed = true;
       }
     }
-    return null;
+
+    // 1B: Foresight links (e.g. ST1 shooting s2 / ST2)
+    for (final pt in points) {
+      final fromIdxRaw = _matchStationIndex(pt.fromPoint, computedStations, allowBareNumber: true);
+      final fromIdx =
+          fromIdxRaw >= 0 ? fromIdxRaw : (pt.fromPoint.trim().isNotEmpty ? -1 : 0);
+      final toIdx = _matchStationIndex(pt.toPoint, computedStations, allowBareNumber: false);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) continue;
+      if (stationResolved[fromIdx] && !stationResolved[toIdx]) {
+        final vd = parseMetricNumber(pt.vd) ?? 0.0;
+        final hp = parseMetricNumber(pt.prismHeight) ?? 0.0;
+        final dz = computedStations[fromIdx].height + vd - hp;
+        computedStations[toIdx].z = computedStations[fromIdx].z + dz;
+        stationResolved[toIdx] = true;
+        final hd = parseMetricNumber(pt.effectiveHd);
+        final haDeg = parseHorizontalAngleDeg(pt.ha);
+        if (hd != null && !computedStations[toIdx].hasExplicitPlanPin) {
+          final haRad = ((haDeg ?? 0.0) * math.pi) / 180.0;
+          computedStations[toIdx].x =
+              computedStations[fromIdx].x + hd * math.sin(haRad);
+          computedStations[toIdx].y =
+              computedStations[fromIdx].y + hd * math.cos(haRad);
+        }
+        changed = true;
+      }
+    }
+
+    if (!changed) break;
   }
 
+  // Pass 2: Compute final coordinates and elevation transposed to ST1 for every point.
   final pointByName = <String, ComputedPointPose>{};
   final computedPoints = <ComputedPointPose>[];
 
@@ -175,7 +272,10 @@ SurveyGeometryResult computeSurveyGeometry(
     final label = pt.toPoint.trim().isNotEmpty ? pt.toPoint.trim() : code;
     final fromKey = pt.fromPoint.trim().toLowerCase();
 
-    final matchedStation = findStationByFromText(pt.fromPoint);
+    final matchedIdx = _matchStationIndex(pt.fromPoint, computedStations);
+    final matchedStation = matchedIdx >= 0
+        ? computedStations[matchedIdx]
+        : (fromKey.isEmpty ? computedStations.first : null);
     final matchedPrevPoint =
         (matchedStation == null && fromKey.isNotEmpty) ? pointByName[fromKey] : null;
 
@@ -195,11 +295,12 @@ SurveyGeometryResult computeSurveyGeometry(
     final haDeg = parseHorizontalAngleDeg(pt.ha);
     final vd = parseMetricNumber(pt.vd) ?? 0.0;
 
-    final double x;
-    final double y;
-    final double z = originZ + hi + vd - hp;
+    final relGroundElevation = originZ + hi + vd - hp;
+    final z = relGroundElevation;
     final hasMeasuredPolar = hd != null;
 
+    final double x;
+    final double y;
     if (hd != null) {
       final haRad = ((haDeg ?? 0.0) * math.pi) / 180.0;
       x = originX + hd * math.sin(haRad);
@@ -226,6 +327,7 @@ SurveyGeometryResult computeSurveyGeometry(
       x: x,
       y: y,
       z: z,
+      relGroundElevation: relGroundElevation,
       originX: originX,
       originY: originY,
       originZ: originZ,
@@ -237,15 +339,6 @@ SurveyGeometryResult computeSurveyGeometry(
       pointByName[pt.toPoint.trim().toLowerCase()] = pose;
     }
     pointByName[code.toLowerCase()] = pose;
-
-    final targetLower = label.toLowerCase();
-    for (final st in computedStations) {
-      if (st.index > 0 && st.label.toLowerCase() == targetLower) {
-        st.x = x;
-        st.y = y;
-        st.z = z;
-      }
-    }
   }
 
   return SurveyGeometryResult(

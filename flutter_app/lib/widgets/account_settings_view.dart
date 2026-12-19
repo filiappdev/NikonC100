@@ -266,7 +266,7 @@ class AccountSettingsView extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: const Text(
-                  'filmec engineering · OCR HA/HD/VD · CAD DXF AC1009 · XLSX',
+                  'filmec engineering · OCR VD/HA/HD · CAD DXF AC1009 · XLSX',
                 ),
               ),
               const Divider(height: 1),

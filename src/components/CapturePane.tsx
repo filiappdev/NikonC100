@@ -19,11 +19,13 @@ import {
   subscribeReticleReady,
 } from '../services/crosshairRenderer';
 import {
+  ComputedStationPose,
   computePointRelGroundElevation,
   formatRelGroundQuotaLabel,
 } from '../services/surveyGeometry';
 import {
   CrosshairParams,
+  getPlanImageAt,
   PhotoSource,
   PlanIndex,
   ProjectStatus,
@@ -35,10 +37,10 @@ import {
 interface CapturePaneProps {
   draft: SurveyDraftState;
   stations?: SurveyStation[];
+  computedStations?: ComputedStationPose[];
   projectStatus: ProjectStatus;
   photoSource: PhotoSource;
-  plan1ImgPath: string | null;
-  plan2ImgPath: string | null;
+  planImgPaths: (string | null)[];
   hasLastToPoint: boolean;
   isOcrRunning: boolean;
   listeningField: VoiceField | null;
@@ -69,10 +71,10 @@ interface CapturePaneProps {
 export function CapturePane({
   draft,
   stations = [],
+  computedStations,
   projectStatus,
   photoSource,
-  plan1ImgPath,
-  plan2ImgPath,
+  planImgPaths,
   hasLastToPoint,
   isOcrRunning,
   listeningField,
@@ -99,17 +101,29 @@ export function CapturePane({
   onPreviewPhoto,
   onAddPoint,
 }: CapturePaneProps) {
+  const vdInputRef = useRef<HTMLInputElement | null>(null);
+  const haInputRef = useRef<HTMLInputElement | null>(null);
+  const hdInputRef = useRef<HTMLInputElement | null>(null);
+
+  const focusInput = (ref: React.RefObject<HTMLInputElement | null>) => {
+    if (ref.current) {
+      ref.current.focus();
+      ref.current.select();
+    }
+  };
+
   const relGroundElevation = computePointRelGroundElevation(
     draft.vd,
     draft.prismHeight,
     draft.fromPoint,
     stations,
+    computedStations,
   );
   const draftQuotaLabel = formatRelGroundQuotaLabel(relGroundElevation);
   const isClosed = projectStatus === 'CLOSED';
   const handleCaptureScreen =
     photoSource === 'GALLERY' ? onPickScreenFromGallery : onOpenCameraForScreen;
-  const selectedPlanImg = draft.planIndex === 1 ? plan1ImgPath : plan2ImgPath;
+  const selectedPlanImg = getPlanImageAt(planImgPaths, draft.planIndex);
 
   return (
     <section className="rounded-[18px] border border-[#A8A29E]/45 bg-[#FAF9F6] p-2.5 sm:p-4 dark:border-[#57534E]/60 dark:bg-[#1E1B18]">
@@ -118,43 +132,28 @@ export function CapturePane({
           Nuova battuta / punto
         </h2>
 
-        {/* 1. Foto dello schermo + 3 stacked OCR cells (HA, HD, VD) */}
+        {/* 1. Foto dello schermo + 3 stacked OCR cells (VD, HA, HD) */}
         <div className="space-y-1.5 rounded-[12px] border border-[#A8A29E]/40 bg-[#F1EFEA] p-2 sm:space-y-2.5 sm:rounded-[14px] sm:p-3 dark:border-[#57534E]/50 dark:bg-[#292420]">
           <p className="text-xs font-bold text-[#57534E] sm:text-[13px] dark:text-[#A8A29E]">
-            1. Foto dello schermo
+            1. Foto dello schermo Nikon C-100 (VD / HA / HD)
           </p>
 
           <div className="flex items-stretch gap-2">
             <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
-              {/* Row 1: HA */}
+              {/* Row 1: VD (Dislivello in metri) */}
               <div className="relative flex items-center">
                 <span className="pointer-events-none absolute left-2.5 font-mono text-[11px] font-extrabold tracking-wide text-[#57534E] sm:left-3 sm:text-xs dark:text-[#A8A29E]">
-                  HA:
+                  VD:
                 </span>
                 <input
+                  ref={vdInputRef}
                   type="text"
-                  value={draft.ha}
+                  inputMode="text"
+                  value={draft.vd}
                   disabled={isClosed}
-                  onChange={(e) => onHaChanged(e.target.value)}
-                  placeholder="000°00'00&quot;"
-                  aria-label="HA Angolo orizzontale"
-                  className="h-8 w-full rounded-[9px] border border-[#A8A29E]/60 bg-[#FAF9F6] pr-2.5 pl-9 text-right font-mono text-sm font-bold tabular-nums text-[#EA580C] placeholder:text-[#A8A29E]/80 focus:border-[#EA580C] focus:outline-none disabled:opacity-60 sm:h-10 sm:rounded-[10px] sm:pr-3 sm:pl-11 sm:text-[15px] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#FB923C] dark:focus:border-[#FB923C]"
-                />
-              </div>
-
-              {/* Row 2: HD */}
-              <div className="relative flex items-center">
-                <span className="pointer-events-none absolute left-2.5 font-mono text-[11px] font-extrabold tracking-wide text-[#57534E] sm:left-3 sm:text-xs dark:text-[#A8A29E]">
-                  HD:
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={draft.hd}
-                  disabled={isClosed}
-                  onChange={(e) => onHdChanged(e.target.value)}
+                  onChange={(e) => onVdChanged(e.target.value)}
                   placeholder="0.000"
-                  aria-label="HD Distanza orizzontale in metri"
+                  aria-label="VD Dislivello in metri"
                   className="h-8 w-full rounded-[9px] border border-[#A8A29E]/60 bg-[#FAF9F6] pr-6 pl-9 text-right font-mono text-sm font-bold tabular-nums text-[#EA580C] placeholder:text-[#A8A29E]/80 focus:border-[#EA580C] focus:outline-none disabled:opacity-60 sm:h-10 sm:rounded-[10px] sm:pr-7 sm:pl-11 sm:text-[15px] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#FB923C] dark:focus:border-[#FB923C]"
                 />
                 <span className="pointer-events-none absolute right-2 font-mono text-[11px] font-bold text-[#57534E] sm:right-2.5 sm:text-xs dark:text-[#A8A29E]">
@@ -162,19 +161,37 @@ export function CapturePane({
                 </span>
               </div>
 
-              {/* Row 3: VD */}
+              {/* Row 2: HA (Angolo orizzontale in Gon / Gradi) */}
               <div className="relative flex items-center">
                 <span className="pointer-events-none absolute left-2.5 font-mono text-[11px] font-extrabold tracking-wide text-[#57534E] sm:left-3 sm:text-xs dark:text-[#A8A29E]">
-                  VD:
+                  HA:
                 </span>
                 <input
+                  ref={haInputRef}
+                  type="text"
+                  value={draft.ha}
+                  disabled={isClosed}
+                  onChange={(e) => onHaChanged(e.target.value)}
+                  placeholder="0.0000 G"
+                  aria-label="HA Angolo orizzontale in Gon o Gradi"
+                  className="h-8 w-full rounded-[9px] border border-[#A8A29E]/60 bg-[#FAF9F6] pr-2.5 pl-9 text-right font-mono text-sm font-bold tabular-nums text-[#EA580C] placeholder:text-[#A8A29E]/80 focus:border-[#EA580C] focus:outline-none disabled:opacity-60 sm:h-10 sm:rounded-[10px] sm:pr-3 sm:pl-11 sm:text-[15px] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#FB923C] dark:focus:border-[#FB923C]"
+                />
+              </div>
+
+              {/* Row 3: HD (Distanza orizzontale in metri) */}
+              <div className="relative flex items-center">
+                <span className="pointer-events-none absolute left-2.5 font-mono text-[11px] font-extrabold tracking-wide text-[#57534E] sm:left-3 sm:text-xs dark:text-[#A8A29E]">
+                  HD:
+                </span>
+                <input
+                  ref={hdInputRef}
                   type="text"
                   inputMode="decimal"
-                  value={draft.vd}
+                  value={draft.hd}
                   disabled={isClosed}
-                  onChange={(e) => onVdChanged(e.target.value)}
+                  onChange={(e) => onHdChanged(e.target.value)}
                   placeholder="0.000"
-                  aria-label="VD Dislivello in metri"
+                  aria-label="HD Distanza orizzontale in metri"
                   className="h-8 w-full rounded-[9px] border border-[#A8A29E]/60 bg-[#FAF9F6] pr-6 pl-9 text-right font-mono text-sm font-bold tabular-nums text-[#EA580C] placeholder:text-[#A8A29E]/80 focus:border-[#EA580C] focus:outline-none disabled:opacity-60 sm:h-10 sm:rounded-[10px] sm:pr-7 sm:pl-11 sm:text-[15px] dark:border-[#57534E] dark:bg-[#1E1B18] dark:text-[#FB923C] dark:focus:border-[#FB923C]"
                 />
                 <span className="pointer-events-none absolute right-2 font-mono text-[11px] font-bold text-[#57534E] sm:right-2.5 sm:text-xs dark:text-[#A8A29E]">
@@ -215,6 +232,64 @@ export function CapturePane({
                   <ScanText className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 )}
                 <span>{isOcrRunning ? 'OCR...' : 'Leggi OCR'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick verification bar (tap-to-correct single field instantly) */}
+          <div className="rounded-[10px] border border-[#A8A29E]/35 bg-[#FAF9F6] p-2 dark:border-[#57534E]/45 dark:bg-[#1E1B18]">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-[#57534E] dark:text-[#A8A29E]">
+              <span>Verifica rapida (tocca per correggere):</span>
+              <span className="font-mono text-[10px] text-[#A8A29E]">Nikon C-100</span>
+            </div>
+            <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                disabled={isClosed}
+                onClick={() => focusInput(vdInputRef)}
+                title="Tocca per correggere VD"
+                className="flex flex-col items-center justify-center rounded-[8px] border border-[#EA580C]/40 bg-[#EA580C]/5 p-1 transition-colors hover:bg-[#EA580C]/15 active:scale-98 disabled:opacity-60 dark:border-[#FB923C]/50 dark:bg-[#FB923C]/10"
+              >
+                <span className="text-[10px] font-extrabold text-[#57534E] dark:text-[#A8A29E]">
+                  1ª VD
+                </span>
+                <span className="font-mono text-xs font-black tabular-nums text-[#EA580C] dark:text-[#FB923C]">
+                  {draft.vd.trim()
+                    ? `${draft.vd.trim().replace(/\s*m$/i, '')} m`
+                    : '---'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isClosed}
+                onClick={() => focusInput(haInputRef)}
+                title="Tocca per correggere HA"
+                className="flex flex-col items-center justify-center rounded-[8px] border border-[#EA580C]/40 bg-[#EA580C]/5 p-1 transition-colors hover:bg-[#EA580C]/15 active:scale-98 disabled:opacity-60 dark:border-[#FB923C]/50 dark:bg-[#FB923C]/10"
+              >
+                <span className="text-[10px] font-extrabold text-[#57534E] dark:text-[#A8A29E]">
+                  2ª HA
+                </span>
+                <span className="truncate max-w-full font-mono text-xs font-black tabular-nums text-[#EA580C] dark:text-[#FB923C]">
+                  {draft.ha.trim() || '---'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isClosed}
+                onClick={() => focusInput(hdInputRef)}
+                title="Tocca per correggere HD"
+                className="flex flex-col items-center justify-center rounded-[8px] border border-[#EA580C]/40 bg-[#EA580C]/5 p-1 transition-colors hover:bg-[#EA580C]/15 active:scale-98 disabled:opacity-60 dark:border-[#FB923C]/50 dark:bg-[#FB923C]/10"
+              >
+                <span className="text-[10px] font-extrabold text-[#57534E] dark:text-[#A8A29E]">
+                  3ª HD
+                </span>
+                <span className="font-mono text-xs font-black tabular-nums text-[#EA580C] dark:text-[#FB923C]">
+                  {draft.hd.trim()
+                    ? `${draft.hd.trim().replace(/\s*m$/i, '')} m`
+                    : '---'}
+                </span>
               </button>
             </div>
           </div>
@@ -264,7 +339,7 @@ export function CapturePane({
                 className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-semibold text-[#EA580C] whitespace-nowrap transition-colors hover:bg-[#EA580C]/10 sm:px-2 sm:py-1 sm:text-xs dark:text-[#FB923C]"
               >
                 <Copy className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                <span>Copia ultimo &quot;A punto&quot;</span>
+                <span>Copia ultimo &quot;Punto rilevato&quot;</span>
               </button>
             )}
           </div>
@@ -279,13 +354,13 @@ export function CapturePane({
           />
         </div>
 
-        {/* 3. A punto */}
+        {/* 3. PUNTO RILEVATO */}
         <div className="space-y-0.5 sm:space-y-1">
           <label
             htmlFor="to-point-input"
             className="block text-xs font-bold text-[#57534E] sm:text-[13px] dark:text-[#A8A29E]"
           >
-            3. A punto
+            3. PUNTO RILEVATO
           </label>
           <VoiceFieldRow
             id="to-point-input"
@@ -368,9 +443,10 @@ export function CapturePane({
               <div
                 role="group"
                 aria-label="Selezione planimetria"
-                className="inline-flex w-full rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] p-0.5 dark:border-[#57534E] dark:bg-[#1E1B18]"
+                className="flex w-full flex-wrap gap-0.5 rounded-lg border border-[#A8A29E]/50 bg-[#FAF9F6] p-0.5 dark:border-[#57534E] dark:bg-[#1E1B18]"
               >
-                {([1, 2] as PlanIndex[]).map((idx) => {
+                {planImgPaths.map((_, i) => {
+                  const idx = i + 1;
                   const selected = draft.planIndex === idx;
                   return (
                     <button
@@ -379,9 +455,9 @@ export function CapturePane({
                       disabled={isClosed}
                       onClick={() => onPlanIndexChanged(idx)}
                       aria-pressed={selected}
-                      className={`inline-flex min-h-7 flex-1 items-center justify-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] whitespace-nowrap transition-colors disabled:opacity-60 ${
+                      className={`inline-flex min-h-7 flex-1 min-w-[54px] items-center justify-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] whitespace-nowrap transition-colors disabled:opacity-60 ${
                         selected
-                          ? 'border border-[#DC2626]/65 bg-white font-bold text-[#DC2626] shadow-xs dark:border-[#F87171]/65 dark:bg-[#292420] dark:text-[#FCA5A5]'
+                          ? 'border border-[#2563EB]/65 bg-white font-bold text-[#2563EB] shadow-xs dark:border-[#60A5FA]/65 dark:bg-[#292420] dark:text-[#60A5FA]'
                           : 'border border-transparent font-medium text-[#57534E] hover:text-[#1C1917] dark:text-[#A8A29E] dark:hover:text-[#F5F5F4]'
                       }`}
                     >
@@ -454,9 +530,9 @@ export function CapturePane({
             )}
           </div>
 
-          {/* 5. Reference Photo (AL PUNTO) */}
+          {/* 5. Reference Photo (PUNTO RILEVATO) */}
           <ReferencePhotoCard
-            title="5. Rif. punto AL PUNTO"
+            title="5. Rif. PUNTO RILEVATO"
             imagePath={draft.refAImgPath}
             photoSource={photoSource}
             canEdit={draft.refARawPath !== null && !isClosed}
@@ -470,7 +546,7 @@ export function CapturePane({
             onRemove={() => onRemoveRefPhoto(false)}
             onPreview={() => {
               if (draft.refAImgPath) {
-                onPreviewPhoto(draft.refAImgPath, '5. Riferimento punto AL PUNTO');
+                onPreviewPhoto(draft.refAImgPath, '5. Riferimento PUNTO RILEVATO');
               }
             }}
           />
@@ -527,7 +603,8 @@ function PlanThumbnailCanvas({
     if (markerParams) {
       drawPlanMarkerOverlay(ctx, w, h, markerParams, labelText, {
         subLabel,
-        color: 'red',
+        color: 'blue',
+        kind: 'point',
       });
     }
   }, [markerParams, labelText, subLabel]);

@@ -313,7 +313,7 @@ export function AccountSettingsView({
 
           <div className="space-y-3 rounded-[14px] border border-[#A8A29E]/35 bg-[#F1EFEA] p-3 dark:border-[#57534E]/45 dark:bg-[#292420]">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#A8A29E]/40 bg-[#171F21] shadow-sm dark:border-[#57534E]/60">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#A8A29E]/40 bg-[#F4F3EF] shadow-sm dark:border-[#57534E]/60">
                 {!appIconFailed ? (
                   <img
                     src="/assets/app-icon.png"

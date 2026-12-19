@@ -134,9 +134,21 @@ class TableAndExportPane extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TextField(
+                        controller: vdCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        style: const TextStyle(fontFamily: AppTheme.fontMono),
+                        decoration: const InputDecoration(labelText: 'VD (m)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
                         controller: haCtrl,
                         style: const TextStyle(fontFamily: AppTheme.fontMono),
-                        decoration: const InputDecoration(labelText: 'HA'),
+                        decoration: const InputDecoration(labelText: 'HA (G)'),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -149,18 +161,6 @@ class TableAndExportPane extends StatelessWidget {
                         ),
                         style: const TextStyle(fontFamily: AppTheme.fontMono),
                         decoration: const InputDecoration(labelText: 'HD (m)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: vdCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        style: const TextStyle(fontFamily: AppTheme.fontMono),
-                        decoration: const InputDecoration(labelText: 'VD (m)'),
                       ),
                     ),
                   ],
@@ -449,9 +449,9 @@ class TableAndExportPane extends StatelessWidget {
                       pose != null ? formatQuotaLabel(pose.z) : 'Q: 0.000 m';
 
                   final telemetryParts = <String>[
+                    if (pt.vd.trim().isNotEmpty) 'VD ${pt.vd.trim()} m',
                     if (pt.ha.trim().isNotEmpty) 'HA ${pt.ha.trim()}',
                     if (pt.effectiveHd.isNotEmpty) 'HD ${pt.effectiveHd} m',
-                    if (pt.vd.trim().isNotEmpty) 'VD ${pt.vd.trim()} m',
                     if (pt.prismHeight.trim().isNotEmpty)
                       'HP ${pt.prismHeight.trim()} m',
                   ];

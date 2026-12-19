@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SurveyProject } from '../types/survey';
+import { getProjectPlans, SurveyProject } from '../types/survey';
 
 interface ProjectsManagerModalProps {
   projects: SurveyProject[];
@@ -88,8 +88,9 @@ export function ProjectsManagerModal({
             const isCurrent = proj.id === activeProjectId;
             const ptsCount = pointCountsByProject[proj.id] ?? 0;
             const title = proj.projectTitle.trim() || 'Progetto senza nome';
-            const hasP1 = Boolean(proj.plan1ImgPath);
-            const hasP2 = Boolean(proj.plan2ImgPath);
+            const uploadedPlans = getProjectPlans(proj)
+              .map((img, i) => (img ? `Plan ${i + 1}` : ''))
+              .filter(Boolean);
 
             return (
               <div
@@ -135,14 +136,10 @@ export function ProjectsManagerModal({
                         )}
                         {proj.status === 'CLOSED' ? 'Chiuso' : 'Attivo'}
                       </span>
-                      {(hasP1 || hasP2) && (
+                      {uploadedPlans.length > 0 && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>
-                            {[hasP1 ? 'Plan 1' : '', hasP2 ? 'Plan 2' : '']
-                              .filter(Boolean)
-                              .join(' + ')}
-                          </span>
+                          <span>{uploadedPlans.join(' + ')}</span>
                         </>
                       )}
                     </div>

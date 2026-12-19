@@ -110,7 +110,7 @@ export function CrosshairEditorModal({
         <h2 className="text-base font-bold">
           {target.isDa
             ? '5. Calibra Mirino - Punto DAL PUNTO'
-            : '6. Calibra Mirino - Punto AL PUNTO'}
+            : '5. Calibra Mirino - PUNTO RILEVATO'}
         </h2>
       </div>
 

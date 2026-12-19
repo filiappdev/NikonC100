@@ -51,6 +51,7 @@ import {
 } from './services/storage';
 import {
   computePointRelGroundElevation,
+  computeSurveyGeometry,
   formatRelGroundQuotaLabel,
   formatStationGroundQuotaLabel,
 } from './services/surveyGeometry';
@@ -63,7 +64,11 @@ import {
   DistoModel,
   ExportFormat,
   formatLocalDateTimeInput,
+  getPlanImageAt,
+  getProjectPlans,
   INITIAL_DRAFT_STATE,
+  MAX_PLAN_COUNT,
+  normalizePlanIndex,
   PhotoSource,
   PlanEditTarget,
   PlanIndex,
@@ -86,7 +91,7 @@ function getDefaultFromPoint(stations: SurveyStation[]): string {
   return '';
 }
 
-type GalleryTarget = 'SCREEN' | 'REF_DA' | 'REF_A' | 'PLAN_1' | 'PLAN_2';
+type GalleryTarget = 'SCREEN' | 'REF_DA' | 'REF_A' | `PLAN_${number}`;
 
 interface PhotoPreviewState {
   path: string;
@@ -138,6 +143,16 @@ export function App() {
   const points = useMemo(
     () => allPoints.filter((pt) => pt.projectId === activeProject.id),
     [allPoints, activeProject.id],
+  );
+
+  const surveyGeometry = useMemo(
+    () => computeSurveyGeometry(points, activeProject.stations),
+    [points, activeProject.stations],
+  );
+
+  const computedStationGrounds = useMemo(
+    () => surveyGeometry.stations.map((s) => s.z),
+    [surveyGeometry.stations],
   );
 
   const pointCountsByProject = useMemo(() => {
@@ -354,6 +369,7 @@ export function App() {
                       ...cp,
                       plan1ImgPath: lp.plan1ImgPath,
                       plan2ImgPath: lp.plan2ImgPath,
+                      planImgPaths: getProjectPlans(lp),
                     };
               await saveProject(chosen);
               return chosen;
@@ -742,9 +758,9 @@ export function App() {
           measure: detected.hd || prev.measure,
         }));
         const parts = [
+          detected.vd ? `VD ${detected.vd} m` : '',
           detected.ha ? `HA ${detected.ha}` : '',
           detected.hd ? `HD ${detected.hd} m` : '',
-          detected.vd ? `VD ${detected.vd} m` : '',
         ].filter(Boolean);
         notifyMessage(`OCR rilevato: ${parts.join(' · ')}`);
       } else {
@@ -774,13 +790,25 @@ export function App() {
     });
   };
 
-  const handlePlanPhotoReady = (planNum: 1 | 2, dataUrl: string) => {
-    updateActiveProject((proj) =>
-      planNum === 1
-        ? { ...proj, plan1ImgPath: dataUrl }
-        : { ...proj, plan2ImgPath: dataUrl },
-    );
-    notifyMessage(`Planimetria ${planNum} caricata!`);
+  const activePlans = useMemo(
+    () => getProjectPlans(activeProject),
+    [activeProject],
+  );
+
+  const handlePlanPhotoReady = (planNum: number, dataUrl: string) => {
+    const idx = Math.max(1, Math.trunc(planNum));
+    updateActiveProject((proj) => {
+      const next = [...getProjectPlans(proj)];
+      while (next.length < idx) next.push(null);
+      next[idx - 1] = dataUrl;
+      return {
+        ...proj,
+        planImgPaths: next,
+        plan1ImgPath: next[0] ?? null,
+        plan2ImgPath: next[1] ?? null,
+      };
+    });
+    notifyMessage(`Planimetria ${idx} caricata!`);
   };
 
   const launchGallery = (target: GalleryTarget) => {
@@ -791,21 +819,92 @@ export function App() {
     }
   };
 
-  const handleCapturePlan = (planNum: 1 | 2) => {
+  const handleCapturePlan = (planNum: number) => {
+    const mode: `PLAN_${number}` = `PLAN_${planNum}`;
     if (photoSource === 'GALLERY') {
-      launchGallery(planNum === 1 ? 'PLAN_1' : 'PLAN_2');
+      launchGallery(mode);
     } else {
-      setActiveCameraMode(planNum === 1 ? 'PLAN_1' : 'PLAN_2');
+      setActiveCameraMode(mode);
     }
   };
 
-  const handleRemovePlan = (planNum: 1 | 2) => {
-    updateActiveProject((proj) =>
-      planNum === 1
-        ? { ...proj, plan1ImgPath: null }
-        : { ...proj, plan2ImgPath: null },
-    );
-    notifyMessage(`Planimetria ${planNum} rimossa.`);
+  const handleRemovePlan = (planNum: number) => {
+    const idx = Math.max(1, Math.trunc(planNum));
+    updateActiveProject((proj) => {
+      const next = [...getProjectPlans(proj)];
+      if (idx - 1 < next.length) next[idx - 1] = null;
+      return {
+        ...proj,
+        planImgPaths: next,
+        plan1ImgPath: next[0] ?? null,
+        plan2ImgPath: next[1] ?? null,
+      };
+    });
+    notifyMessage(`Planimetria ${idx} rimossa.`);
+  };
+
+  const handleAddPlan = () => {
+    let addedNum = activePlans.length + 1;
+    if (activePlans.length >= MAX_PLAN_COUNT) {
+      notifyMessage(`Massimo ${MAX_PLAN_COUNT} planimetrie per progetto.`);
+      return;
+    }
+    updateActiveProject((proj) => {
+      const next = [...getProjectPlans(proj)];
+      if (next.length >= MAX_PLAN_COUNT) return proj;
+      next.push(null);
+      addedNum = next.length;
+      return {
+        ...proj,
+        planImgPaths: next,
+        plan1ImgPath: next[0] ?? null,
+        plan2ImgPath: next[1] ?? null,
+      };
+    });
+    notifyMessage(`Planimetria ${addedNum} aggiunta.`);
+  };
+
+  const handleRemovePlanSlot = (planNum: number) => {
+    if (planNum <= 2) return;
+    const targetIdx = Math.trunc(planNum);
+    updateActiveProject((proj) => {
+      const current = getProjectPlans(proj);
+      if (targetIdx > current.length || current.length <= 2) return proj;
+      const next = current.filter((_, i) => i + 1 !== targetIdx);
+      const nextStations = proj.stations.map((st) => {
+        const sPlan = normalizePlanIndex(st.planIndex);
+        if (sPlan === targetIdx) return { ...st, planIndex: 1, planParams: null };
+        if (sPlan > targetIdx) return { ...st, planIndex: sPlan - 1 };
+        return st;
+      });
+      return {
+        ...proj,
+        stations: nextStations,
+        planImgPaths: next,
+        plan1ImgPath: next[0] ?? null,
+        plan2ImgPath: next[1] ?? null,
+      };
+    });
+    // Adjust draft planIndex cleanly
+    setDraft((prev) => {
+      if (prev.planIndex === targetIdx) {
+        return { ...prev, planIndex: Math.max(1, targetIdx - 1), planParams: null };
+      }
+      if (prev.planIndex > targetIdx) {
+        return { ...prev, planIndex: prev.planIndex - 1 };
+      }
+      return prev;
+    });
+    // Adjust any points referencing this or higher plan index
+    const toUpdate = points.filter((pt) => pt.planIndex >= targetIdx);
+    toUpdate.forEach((pt) => {
+      const updatedPt: SurveyPoint =
+        pt.planIndex === targetIdx
+          ? { ...pt, planIndex: 1, planParams: null }
+          : { ...pt, planIndex: pt.planIndex - 1 };
+      void handleUpdatePoint(updatedPt);
+    });
+    notifyMessage(`Riga Planimetria ${targetIdx} eliminata.`);
   };
 
   const handleGalleryFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -817,7 +916,7 @@ export function App() {
       const maxDim =
         target === 'SCREEN'
           ? 1280
-          : target === 'PLAN_1' || target === 'PLAN_2'
+          : target.startsWith('PLAN_')
             ? 2048
             : 1440;
       const dataUrl = await normalizeImageFileToJpeg(file, maxDim, 0.88);
@@ -827,10 +926,9 @@ export function App() {
         handleReferencePhotoReady(true, dataUrl);
       } else if (target === 'REF_A') {
         handleReferencePhotoReady(false, dataUrl);
-      } else if (target === 'PLAN_1') {
-        handlePlanPhotoReady(1, dataUrl);
-      } else if (target === 'PLAN_2') {
-        handlePlanPhotoReady(2, dataUrl);
+      } else if (target.startsWith('PLAN_')) {
+        const num = Number(target.slice(5)) || 1;
+        handlePlanPhotoReady(num, dataUrl);
       }
     } catch {
       notifyMessage('Impossibile leggere la foto selezionata.');
@@ -875,7 +973,7 @@ export function App() {
   const handleCopyLastToPoint = () => {
     const lastTo = points.at(-1)?.toPoint.trim() ?? '';
     if (!lastTo) {
-      notifyMessage("Nessun 'A punto' precedente disponibile.");
+      notifyMessage("Nessun 'Punto rilevato' precedente disponibile.");
       return;
     }
     fromPointManualRef.current = true;
@@ -958,18 +1056,22 @@ export function App() {
         (entry) =>
           entry.idx !== excludeStationIndex &&
           entry.st.planParams != null &&
-          (entry.st.planIndex === 2 ? 2 : 1) === planIdx,
+          normalizePlanIndex(entry.st.planIndex) === planIdx,
       )
       .map((entry) => ({
         code: `ST${entry.idx + 1}`,
         label: entry.st.name.trim() || `STAZIONE ${entry.idx + 1}`,
-        subLabel: formatStationGroundQuotaLabel(entry.st),
+        subLabel: formatStationGroundQuotaLabel(
+          entry.st,
+          surveyGeometry.stations[entry.idx]?.z,
+        ),
         params: entry.st.planParams!,
-        color: 'blue' as const,
+        color: 'red' as const,
+        kind: 'station' as const,
       }));
 
     const pointMarkers = points
-      .map((pt, idx) => ({ pt, code: `P${String(idx + 1).padStart(2, '0')}` }))
+      .map((pt, idx) => ({ pt, idx, code: `P${String(idx + 1).padStart(2, '0')}` }))
       .filter(
         (entry) =>
           entry.pt.planIndex === planIdx &&
@@ -977,18 +1079,14 @@ export function App() {
           entry.pt.id !== excludePointId,
       )
       .map((entry) => {
-        const relZ = computePointRelGroundElevation(
-          entry.pt.vd,
-          entry.pt.prismHeight,
-          entry.pt.fromPoint,
-          activeProject.stations,
-        );
+        const relZ = surveyGeometry.points[entry.idx]?.relGroundElevation ?? 0;
         return {
           code: entry.code,
           label: entry.pt.toPoint.trim() || entry.code,
           subLabel: formatRelGroundQuotaLabel(relZ),
           params: entry.pt.planParams!,
-          color: 'red' as const,
+          color: 'blue' as const,
+          kind: 'point' as const,
         };
       });
 
@@ -998,18 +1096,15 @@ export function App() {
   const handleOpenStationPlanMarker = (stationIndex: number) => {
     const station = activeProject.stations[stationIndex];
     if (!station) return;
-    const preferredIdx: PlanIndex =
-      station.planIndex === 2 && activeProject.plan2ImgPath
-        ? 2
-        : activeProject.plan1ImgPath
-          ? 1
-          : activeProject.plan2ImgPath
-            ? 2
-            : 1;
-    const planImg =
-      preferredIdx === 1
-        ? activeProject.plan1ImgPath
-        : activeProject.plan2ImgPath;
+    const plans = getProjectPlans(activeProject);
+    const savedIdx = normalizePlanIndex(station.planIndex);
+    const firstUploadedIdx = plans.findIndex(Boolean) + 1;
+    const preferredIdx: PlanIndex = getPlanImageAt(plans, savedIdx)
+      ? savedIdx
+      : firstUploadedIdx > 0
+        ? firstUploadedIdx
+        : 1;
+    const planImg = getPlanImageAt(plans, preferredIdx);
     if (!planImg) {
       notifyMessage('Carica prima una planimetria ad inizio lavoro.');
       return;
@@ -1018,22 +1113,23 @@ export function App() {
       planIndex: preferredIdx,
       planImgPath: planImg,
       labelText: station.name.trim() || `STAZIONE ${stationIndex + 1}`,
-      subLabel: formatStationGroundQuotaLabel(station),
+      subLabel: formatStationGroundQuotaLabel(
+        station,
+        surveyGeometry.stations[stationIndex]?.z,
+      ),
       initialParams: station.planParams ?? null,
       existingMarkers: getExistingMarkersForPlan(preferredIdx, undefined, stationIndex),
       stationIndex,
-      markerColor: 'blue',
-      availablePlans: {
-        plan1: activeProject.plan1ImgPath,
-        plan2: activeProject.plan2ImgPath,
-      },
+      markerColor: 'red',
+      kind: 'station',
+      availablePlans: plans,
     });
   };
 
   const handleOpenDraftPlanEditor = () => {
+    const plans = getProjectPlans(activeProject);
     const planIdx = draft.planIndex;
-    const planImg =
-      planIdx === 1 ? activeProject.plan1ImgPath : activeProject.plan2ImgPath;
+    const planImg = getPlanImageAt(plans, planIdx);
     if (!planImg) {
       notifyMessage(`Carica prima Planimetria ${planIdx} in alto ad inizio lavoro.`);
       return;
@@ -1043,6 +1139,7 @@ export function App() {
       draft.prismHeight,
       draft.fromPoint,
       activeProject.stations,
+      surveyGeometry.stations,
     );
     setPlanEditTarget({
       planIndex: planIdx,
@@ -1051,19 +1148,15 @@ export function App() {
       subLabel: formatRelGroundQuotaLabel(relZ),
       initialParams: draft.planParams,
       existingMarkers: getExistingMarkersForPlan(planIdx),
-      markerColor: 'red',
-      availablePlans: {
-        plan1: activeProject.plan1ImgPath,
-        plan2: activeProject.plan2ImgPath,
-      },
+      markerColor: 'blue',
+      kind: 'point',
+      availablePlans: plans,
     });
   };
 
   const handleOpenSavedPointPlanEditor = (pt: SurveyPoint) => {
-    const planImg =
-      pt.planIndex === 1
-        ? activeProject.plan1ImgPath
-        : activeProject.plan2ImgPath;
+    const plans = getProjectPlans(activeProject);
+    const planImg = getPlanImageAt(plans, pt.planIndex);
     if (!planImg) {
       notifyMessage(
         `Carica prima Planimetria ${pt.planIndex} in alto per posizionare il punto.`,
@@ -1072,12 +1165,16 @@ export function App() {
     }
     const idx = points.findIndex((p) => p.id === pt.id);
     const fallbackCode = `P${String(Math.max(1, idx + 1)).padStart(2, '0')}`;
-    const relZ = computePointRelGroundElevation(
-      pt.vd,
-      pt.prismHeight,
-      pt.fromPoint,
-      activeProject.stations,
-    );
+    const relZ =
+      idx >= 0
+        ? (surveyGeometry.points[idx]?.relGroundElevation ?? 0)
+        : computePointRelGroundElevation(
+            pt.vd,
+            pt.prismHeight,
+            pt.fromPoint,
+            activeProject.stations,
+            surveyGeometry.stations,
+          );
     setPlanEditTarget({
       planIndex: pt.planIndex,
       planImgPath: planImg,
@@ -1086,20 +1183,16 @@ export function App() {
       initialParams: pt.planParams,
       existingMarkers: getExistingMarkersForPlan(pt.planIndex, pt.id),
       existingPointId: pt.id,
-      markerColor: 'red',
-      availablePlans: {
-        plan1: activeProject.plan1ImgPath,
-        plan2: activeProject.plan2ImgPath,
-      },
+      markerColor: 'blue',
+      kind: 'point',
+      availablePlans: plans,
     });
   };
 
   const handleSwitchModalPlan = (newPlanIndex: PlanIndex) => {
     if (!planEditTarget) return;
-    const newImg =
-      newPlanIndex === 1
-        ? activeProject.plan1ImgPath
-        : activeProject.plan2ImgPath;
+    const plans = getProjectPlans(activeProject);
+    const newImg = getPlanImageAt(plans, newPlanIndex);
     if (!newImg) return;
     setPlanEditTarget({
       ...planEditTarget,
@@ -1124,7 +1217,7 @@ export function App() {
         planIndex: chosenPlanIndex,
         planParams: params,
       });
-      notifyMessage(`Pin blu stazione salvato su Planimetria ${chosenPlanIndex}.`);
+      notifyMessage(`Simbolo rosso stazione salvato su Planimetria ${chosenPlanIndex}.`);
     } else if (planEditTarget.existingPointId !== undefined) {
       const targetPt = points.find((p) => p.id === planEditTarget.existingPointId);
       if (targetPt) {
@@ -1140,7 +1233,7 @@ export function App() {
         planIndex: chosenPlanIndex,
         planParams: params,
       }));
-      notifyMessage(`Pin rosso salvato su Planimetria ${chosenPlanIndex}.`);
+      notifyMessage(`Simbolo blu punto salvato su Planimetria ${chosenPlanIndex}.`);
     }
     setPlanEditTarget(null);
   };
@@ -1296,16 +1389,17 @@ export function App() {
     }
     setIsExporting(true);
     try {
+      const plans = getProjectPlans(activeProject);
       const fileName = await exportSurveyFile(points, activeProject.projectTitle, format, {
         surveyDateTime: activeProject.surveyDateTime,
         startCoordinates: activeProject.startCoordinates,
         stations: activeProject.stations,
-        plan1ImgPath: activeProject.plan1ImgPath,
-        plan2ImgPath: activeProject.plan2ImgPath,
+        plan1ImgPath: plans[0] ?? null,
+        plan2ImgPath: plans[1] ?? null,
+        planImgPaths: plans,
       });
       const extraPlan =
-        (format === 'CSV' || format === 'ZIP') &&
-        (activeProject.plan1ImgPath || activeProject.plan2ImgPath)
+        (format === 'CSV' || format === 'ZIP') && plans.some(Boolean)
           ? ' + planimetrie annotate'
           : '';
       notifyMessage(`File esportato: ${fileName}${extraPlan}`);
@@ -1366,10 +1460,10 @@ export function App() {
           surveyDateTime={activeProject.surveyDateTime}
           startCoordinates={activeProject.startCoordinates}
           stations={activeProject.stations}
+          computedStationGrounds={computedStationGrounds}
           isLocating={isLocating}
           photoSource={photoSource}
-          plan1ImgPath={activeProject.plan1ImgPath}
-          plan2ImgPath={activeProject.plan2ImgPath}
+          planImgPaths={activePlans}
           isDarkTheme={settings.isDarkTheme}
           user={headerUser}
           isAuthBusy={isAuthBusy}
@@ -1385,6 +1479,8 @@ export function App() {
           onPhotoSourceChanged={setPhotoSource}
           onCapturePlan={handleCapturePlan}
           onRemovePlan={handleRemovePlan}
+          onAddPlan={handleAddPlan}
+          onRemovePlanSlot={handleRemovePlanSlot}
           onPreviewPhoto={(path, title) => setPreviewPhoto({ path, title })}
           onUnlockProject={() => handleSelectProject(activeProject.id, true)}
           onOpenProjectsManager={() => setIsProjectsModalOpen(true)}
@@ -1399,10 +1495,10 @@ export function App() {
             <CapturePane
               draft={draft}
               stations={activeProject.stations}
+              computedStations={surveyGeometry.stations}
               projectStatus={activeProject.status}
               photoSource={photoSource}
-              plan1ImgPath={activeProject.plan1ImgPath}
-              plan2ImgPath={activeProject.plan2ImgPath}
+              planImgPaths={activePlans}
               hasLastToPoint={hasLastToPoint}
               isOcrRunning={isOcrRunning}
               listeningField={listeningField}
@@ -1457,8 +1553,7 @@ export function App() {
               points={points}
               stations={activeProject.stations}
               projectStatus={activeProject.status}
-              plan1ImgPath={activeProject.plan1ImgPath}
-              plan2ImgPath={activeProject.plan2ImgPath}
+              planImgPaths={activePlans}
               isExporting={isExporting}
               onExport={handleExport}
               onUpdatePoint={handleUpdatePoint}
@@ -1490,10 +1585,10 @@ export function App() {
           surveyDateTime={activeProject.surveyDateTime}
           startCoordinates={activeProject.startCoordinates}
           stations={activeProject.stations}
+          computedStationGrounds={computedStationGrounds}
           isLocating={isLocating}
           photoSource={photoSource}
-          plan1ImgPath={activeProject.plan1ImgPath}
-          plan2ImgPath={activeProject.plan2ImgPath}
+          planImgPaths={activePlans}
           isDarkTheme={settings.isDarkTheme}
           user={headerUser}
           isAuthBusy={isAuthBusy}
@@ -1509,6 +1604,8 @@ export function App() {
           onPhotoSourceChanged={setPhotoSource}
           onCapturePlan={handleCapturePlan}
           onRemovePlan={handleRemovePlan}
+          onAddPlan={handleAddPlan}
+          onRemovePlanSlot={handleRemovePlanSlot}
           onPreviewPhoto={(path, title) => setPreviewPhoto({ path, title })}
           onUnlockProject={() => handleSelectProject(activeProject.id, true)}
           onOpenProjectsManager={() => setIsProjectsModalOpen(true)}
@@ -1545,10 +1642,10 @@ export function App() {
               <CapturePane
                 draft={draft}
                 stations={activeProject.stations}
+                computedStations={surveyGeometry.stations}
                 projectStatus={activeProject.status}
                 photoSource={photoSource}
-                plan1ImgPath={activeProject.plan1ImgPath}
-                plan2ImgPath={activeProject.plan2ImgPath}
+                planImgPaths={activePlans}
                 hasLastToPoint={hasLastToPoint}
                 isOcrRunning={isOcrRunning}
                 listeningField={listeningField}
@@ -1601,8 +1698,7 @@ export function App() {
                 points={points}
                 stations={activeProject.stations}
                 projectStatus={activeProject.status}
-                plan1ImgPath={activeProject.plan1ImgPath}
-                plan2ImgPath={activeProject.plan2ImgPath}
+                planImgPaths={activePlans}
                 isExporting={isExporting}
                 onExport={handleExport}
                 onUpdatePoint={handleUpdatePoint}
@@ -1725,10 +1821,9 @@ export function App() {
               handleReferencePhotoReady(true, dataUrl, liveParams);
             } else if (mode === 'REF_A_CROSSHAIR') {
               handleReferencePhotoReady(false, dataUrl, liveParams);
-            } else if (mode === 'PLAN_1') {
-              handlePlanPhotoReady(1, dataUrl);
-            } else if (mode === 'PLAN_2') {
-              handlePlanPhotoReady(2, dataUrl);
+            } else if (mode.startsWith('PLAN_')) {
+              const num = Number(mode.slice(5)) || 1;
+              handlePlanPhotoReady(num, dataUrl);
             }
           }}
           onPickFromGallery={() => {
@@ -1737,8 +1832,7 @@ export function App() {
             if (mode === 'SCREEN_OCR') launchGallery('SCREEN');
             else if (mode === 'REF_DA_CROSSHAIR') launchGallery('REF_DA');
             else if (mode === 'REF_A_CROSSHAIR') launchGallery('REF_A');
-            else if (mode === 'PLAN_1') launchGallery('PLAN_1');
-            else launchGallery('PLAN_2');
+            else if (mode.startsWith('PLAN_')) launchGallery(mode as GalleryTarget);
           }}
           onClose={() => setActiveCameraMode(null)}
         />

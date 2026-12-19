@@ -78,6 +78,9 @@ class _CapturePaneState extends State<CapturePane> {
   late final TextEditingController _toCtrl;
   late final TextEditingController _prismCtrl;
   late final TextEditingController _notesCtrl;
+  late final FocusNode _vdFocus;
+  late final FocusNode _haFocus;
+  late final FocusNode _hdFocus;
 
   @override
   void initState() {
@@ -89,6 +92,19 @@ class _CapturePaneState extends State<CapturePane> {
     _toCtrl = TextEditingController(text: widget.draft.toPoint);
     _prismCtrl = TextEditingController(text: widget.draft.prismHeight);
     _notesCtrl = TextEditingController(text: widget.draft.notes);
+    _vdFocus = FocusNode();
+    _haFocus = FocusNode();
+    _hdFocus = FocusNode();
+  }
+
+  void _focusAndSelect(FocusNode node, TextEditingController ctrl) {
+    if (widget.isClosed) return;
+    HapticFeedback.selectionClick();
+    node.requestFocus();
+    ctrl.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: ctrl.text.length,
+    );
   }
 
   @override
@@ -116,6 +132,9 @@ class _CapturePaneState extends State<CapturePane> {
     _toCtrl.dispose();
     _prismCtrl.dispose();
     _notesCtrl.dispose();
+    _vdFocus.dispose();
+    _haFocus.dispose();
+    _hdFocus.dispose();
     super.dispose();
   }
 
@@ -146,7 +165,7 @@ class _CapturePaneState extends State<CapturePane> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '1. Schermo Nikon C-100 (HA / HD / VD)',
+                  '1. Schermo Nikon C-100 (VD / HA / HD)',
                   style: theme.textTheme.titleMedium,
                 ),
               ],
@@ -176,7 +195,7 @@ class _CapturePaneState extends State<CapturePane> {
                         clipBehavior: Clip.antiAlias,
                         child: SizedBox(
                           width: 112,
-                          height: 142,
+                          height: 158,
                           child: hasScreenImg
                               ? Image.file(File(screenImg), fit: BoxFit.cover)
                               : Column(
@@ -227,46 +246,13 @@ class _CapturePaneState extends State<CapturePane> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                // HA, HD, VD stacked inputs
+                // VD, HA, HD stacked inputs (physical Nikon C-100 row order)
                 Expanded(
                   child: Column(
                     children: [
                       TextField(
-                        controller: _haCtrl,
-                        enabled: !widget.isClosed,
-                        onChanged: widget.onHaChanged,
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'HA (Angolo Oriz.)',
-                          hintText: "311°26'00\"",
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _hdCtrl,
-                        enabled: !widget.isClosed,
-                        onChanged: widget.onHdChanged,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'HD (Dist. Oriz. m)',
-                          hintText: '6.370',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
                         controller: _vdCtrl,
+                        focusNode: _vdFocus,
                         enabled: !widget.isClosed,
                         onChanged: widget.onVdChanged,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -279,14 +265,120 @@ class _CapturePaneState extends State<CapturePane> {
                           fontSize: 14,
                         ),
                         decoration: const InputDecoration(
-                          labelText: 'VD (Dislivello m)',
-                          hintText: '-0.025',
+                          labelText: '1ª VD (Dislivello m)',
+                          hintText: '0.000',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _haCtrl,
+                        focusNode: _haFocus,
+                        enabled: !widget.isClosed,
+                        onChanged: widget.onHaChanged,
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: '2ª HA (Angolo · G)',
+                          hintText: '0.0000 G',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _hdCtrl,
+                        focusNode: _hdFocus,
+                        enabled: !widget.isClosed,
+                        onChanged: widget.onHdChanged,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: '3ª HD (Dist. Oriz. m)',
+                          hintText: '0.000',
                         ),
                       ),
                     ],
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            // Quick verification bar (tap-to-correct single field instantly)
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: scheme.outline.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Verifica rapida (tocca per correggere):',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Nikon C-100',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontFamily: AppTheme.fontMono,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _QuickCheckChip(
+                          label: '1ª VD',
+                          value: widget.draft.vd.trim().isNotEmpty
+                              ? '${widget.draft.vd.trim().replaceFirst(RegExp(r'\s*m$', caseSensitive: false), '')} m'
+                              : '---',
+                          onTap: () => _focusAndSelect(_vdFocus, _vdCtrl),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _QuickCheckChip(
+                          label: '2ª HA',
+                          value: widget.draft.ha.trim().isNotEmpty
+                              ? widget.draft.ha.trim()
+                              : '---',
+                          onTap: () => _focusAndSelect(_haFocus, _haCtrl),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _QuickCheckChip(
+                          label: '3ª HD',
+                          value: widget.draft.hd.trim().isNotEmpty
+                              ? '${widget.draft.hd.trim().replaceFirst(RegExp(r'\s*m$', caseSensitive: false), '')} m'
+                              : '---',
+                          onTap: () => _focusAndSelect(_hdFocus, _hdCtrl),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -670,6 +762,64 @@ class _CapturePaneState extends State<CapturePane> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickCheckChip extends StatelessWidget {
+  const _QuickCheckChip({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontMono,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.primary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

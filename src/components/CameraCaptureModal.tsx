@@ -38,7 +38,8 @@ export function CameraCaptureModal({
 
   const isCrosshairMode =
     mode === 'REF_DA_CROSSHAIR' || mode === 'REF_A_CROSSHAIR';
-  const isPlanMode = mode === 'PLAN_1' || mode === 'PLAN_2';
+  const isPlanMode = mode.startsWith('PLAN_');
+  const planNumber = isPlanMode ? Number(mode.slice(5)) || 1 : 0;
 
   // Handle Android native hardware back button via Capacitor App plugin
   useEffect(() => {
@@ -136,16 +137,59 @@ export function CameraCaptureModal({
       ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2);
       ctx.setLineDash([]);
     } else {
-      // Total station display (HA / HD / VD) guide rectangle
-      const boxW = width * 0.8;
-      const boxH = height * 0.56;
+      // Nikon C-100 display guide: 16:7.5 aspect ratio with 3 data rows
+      const targetRatio = 16 / 7.5;
+      let boxW = width * 0.88;
+      let boxH = boxW / targetRatio;
+      if (boxH > height * 0.65) {
+        boxH = height * 0.65;
+        boxW = boxH * targetRatio;
+      }
       const left = (width - boxW) / 2;
       const top = (height - boxH) / 2;
+
+      // Darkened vignette outside LCD frame
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.fillRect(0, 0, width, top);
+      ctx.fillRect(0, top + boxH, width, height - (top + boxH));
+      ctx.fillRect(0, top, left, boxH);
+      ctx.fillRect(left + boxW, top, width - (left + boxW), boxH);
+
+      // Outer LCD frame
       ctx.strokeStyle = '#EA580C';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(left, top, boxW, boxH, 12);
+      ctx.roundRect(left, top, boxW, boxH, 10);
       ctx.stroke();
+
+      // 4 horizontal row guides (1ª VD, 2ª HA, 3ª HD, 4ª MSR excluded)
+      const rowH = boxH / 4;
+      const rowLabels = [
+        '1ª VD (Dislivello · m)',
+        '2ª HA (Angolo · G)',
+        '3ª HD (Distanza · m)',
+        '4ª MSR 1/5 (Esclusa da OCR)',
+      ];
+
+      for (let r = 0; r < 4; r++) {
+        const rowY = top + r * rowH;
+        if (r > 0) {
+          ctx.strokeStyle =
+            r === 3 ? 'rgba(255, 255, 255, 0.35)' : 'rgba(234, 88, 12, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash(r === 3 ? [4, 4] : [6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(left + 8, rowY);
+          ctx.lineTo(left + boxW - 8, rowY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.fillStyle =
+          r === 3 ? 'rgba(255, 255, 255, 0.6)' : 'rgba(234, 88, 12, 0.95)';
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.fillText(rowLabels[r], left + 10, rowY + 16);
+      }
     }
   }, [crosshairParams, isCrosshairMode, isPlanMode]);
 
@@ -178,12 +222,63 @@ export function CameraCaptureModal({
 
   const handleCapture = () => {
     const video = videoRef.current;
+    const box = previewBoxRef.current;
     if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) return;
 
-    const maxSide = Math.max(video.videoWidth, video.videoHeight);
+    const vW = video.videoWidth;
+    const vH = video.videoHeight;
+
+    // In SCREEN_OCR mode, crop strictly to the Nikon C-100 16:7.5 guide box
+    // (accounting for CSS object-cover mapping from video -> preview container)
+    if (mode === 'SCREEN_OCR' && box) {
+      const rect = box.getBoundingClientRect();
+      const viewW = Math.max(1, rect.width);
+      const viewH = Math.max(1, rect.height);
+      const targetRatio = 16 / 7.5;
+      let guideW = viewW * 0.88;
+      let guideH = guideW / targetRatio;
+      if (guideH > viewH * 0.65) {
+        guideH = viewH * 0.65;
+        guideW = guideH * targetRatio;
+      }
+      const guideLeft = (viewW - guideW) / 2;
+      const guideTop = (viewH - guideH) / 2;
+
+      const coverScale = Math.max(viewW / vW, viewH / vH);
+      const renderedW = vW * coverScale;
+      const renderedH = vH * coverScale;
+      const offsetX = (renderedW - viewW) / 2;
+      const offsetY = (renderedH - viewH) / 2;
+
+      // Tiny 2% safety pad around the guide bezel so no outer character/decimal clips
+      const padX = guideW * 0.02;
+      const padY = guideH * 0.02;
+      const srcX = Math.max(0, Math.floor((guideLeft - padX + offsetX) / coverScale));
+      const srcY = Math.max(0, Math.floor((guideTop - padY + offsetY) / coverScale));
+      const srcW = Math.min(vW - srcX, Math.ceil((guideW + padX * 2) / coverScale));
+      const srcH = Math.min(vH - srcY, Math.ceil((guideH + padY * 2) / coverScale));
+
+      if (srcW >= 80 && srcH >= 40) {
+        const scale = srcW > maxDimForMode ? maxDimForMode / srcW : 1;
+        const targetW = Math.max(1, Math.round(srcW * scale));
+        const targetH = Math.max(1, Math.round(srcH * scale));
+        const offscreen = document.createElement('canvas');
+        offscreen.width = targetW;
+        offscreen.height = targetH;
+        const ctx = offscreen.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, targetW, targetH);
+          const dataUrl = offscreen.toDataURL('image/jpeg', 0.92);
+          onCaptured(dataUrl, crosshairParams);
+          return;
+        }
+      }
+    }
+
+    const maxSide = Math.max(vW, vH);
     const scale = maxSide > maxDimForMode ? maxDimForMode / maxSide : 1;
-    const targetW = Math.max(1, Math.round(video.videoWidth * scale));
-    const targetH = Math.max(1, Math.round(video.videoHeight * scale));
+    const targetW = Math.max(1, Math.round(vW * scale));
+    const targetH = Math.max(1, Math.round(vH * scale));
 
     const offscreen = document.createElement('canvas');
     offscreen.width = targetW;
@@ -207,18 +302,16 @@ export function CameraCaptureModal({
   };
 
   const titleText = (() => {
-    switch (mode) {
-      case 'SCREEN_OCR':
-        return '1. Inquadra schermo (HA / HD / VD)';
-      case 'REF_DA_CROSSHAIR':
-        return '5. Collima Rif. punto DAL PUNTO';
-      case 'REF_A_CROSSHAIR':
-        return '6. Collima Rif. punto AL PUNTO';
-      case 'PLAN_1':
-        return 'Acquisisci Planimetria 1';
-      case 'PLAN_2':
-        return 'Acquisisci Planimetria 2';
+    if (mode === 'SCREEN_OCR') {
+      return '1. Inquadra schermo Nikon C-100 (VD / HA / HD)';
     }
+    if (mode === 'REF_DA_CROSSHAIR') {
+      return '5. Collima Rif. punto DAL PUNTO';
+    }
+    if (mode === 'REF_A_CROSSHAIR') {
+      return '5. Collima Rif. PUNTO RILEVATO';
+    }
+    return `Acquisisci Planimetria ${planNumber}`;
   })();
 
   return (
@@ -328,7 +421,7 @@ export function CameraCaptureModal({
             ? 'Tocca o trascina per spostare il mirino live, poi scatta.'
             : isPlanMode
               ? 'Inquadra tutta la planimetria in modo uniforme, poi scatta.'
-              : 'Allinea i valori HA, HD e VD (pag. 2/5) nel riquadro arancione.'}
+              : 'Allinea le 3 righe nel riquadro: 1ª VD (m), 2ª HA (G), 3ª HD (m).'}
         </p>
 
         <div className="flex w-full max-w-md items-center justify-center">
