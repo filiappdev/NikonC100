@@ -1,0 +1,755 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/survey_models.dart';
+import '../platform/media_store.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import 'photo_preview_dialog.dart';
+
+class SurveyHeader extends StatefulWidget {
+  const SurveyHeader({
+    super.key,
+    required this.projectTitle,
+    required this.surveyDateTime,
+    required this.startCoordinates,
+    required this.stations,
+    required this.computedStationGrounds,
+    required this.photoSource,
+    required this.planImgPaths,
+    required this.projectStatus,
+    required this.isLocating,
+    required this.onProjectTitleChanged,
+    required this.onSurveyDateTimeChanged,
+    required this.onRefreshSurveyDateTime,
+    required this.onStartCoordinatesChanged,
+    required this.onCaptureGps,
+    required this.onPhotoSourceSelected,
+    required this.onStationChanged,
+    required this.onAddStation,
+    required this.onRemoveStation,
+    required this.onOpenStationPlanPin,
+    required this.onLoadPlan,
+    required this.onRemovePlan,
+    required this.onAddPlan,
+    required this.onRemovePlanSlot,
+    required this.onUnlockProject,
+  });
+
+  final String projectTitle;
+  final String surveyDateTime;
+  final String startCoordinates;
+  final List<SurveyStation> stations;
+  final List<double> computedStationGrounds;
+  final PhotoSource photoSource;
+  final List<String?> planImgPaths;
+  final ProjectStatus projectStatus;
+  final bool isLocating;
+  final ValueChanged<String> onProjectTitleChanged;
+  final ValueChanged<String> onSurveyDateTimeChanged;
+  final VoidCallback onRefreshSurveyDateTime;
+  final ValueChanged<String> onStartCoordinatesChanged;
+  final VoidCallback onCaptureGps;
+  final ValueChanged<PhotoSource> onPhotoSourceSelected;
+  final void Function(
+    int index, {
+    String? name,
+    String? height,
+    String? groundElevation,
+  }) onStationChanged;
+  final VoidCallback onAddStation;
+  final ValueChanged<int> onRemoveStation;
+  final ValueChanged<int> onOpenStationPlanPin;
+  final ValueChanged<int> onLoadPlan;
+  final ValueChanged<int> onRemovePlan;
+  final VoidCallback onAddPlan;
+  final ValueChanged<int> onRemovePlanSlot;
+  final VoidCallback onUnlockProject;
+
+  @override
+  State<SurveyHeader> createState() => _SurveyHeaderState();
+}
+
+class _SurveyHeaderState extends State<SurveyHeader> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _dateTimeController;
+  late final TextEditingController _coordsController;
+  final List<TextEditingController> _stationNameCtrls = [];
+  final List<TextEditingController> _stationHeightCtrls = [];
+  final List<TextEditingController> _stationGroundCtrls = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.projectTitle);
+    _dateTimeController = TextEditingController(text: widget.surveyDateTime);
+    _coordsController = TextEditingController(text: widget.startCoordinates);
+    _syncStationControllers();
+  }
+
+  void _syncStationControllers() {
+    final targetLen = widget.stations.length;
+    while (_stationNameCtrls.length < targetLen) {
+      final idx = _stationNameCtrls.length;
+      _stationNameCtrls
+          .add(TextEditingController(text: widget.stations[idx].name));
+      _stationHeightCtrls
+          .add(TextEditingController(text: widget.stations[idx].height));
+      _stationGroundCtrls.add(
+        TextEditingController(text: widget.stations[idx].groundElevation),
+      );
+    }
+    while (_stationNameCtrls.length > targetLen) {
+      _stationNameCtrls.removeLast().dispose();
+      _stationHeightCtrls.removeLast().dispose();
+      _stationGroundCtrls.removeLast().dispose();
+    }
+    for (var i = 0; i < targetLen; i++) {
+      if (_stationNameCtrls[i].text != widget.stations[i].name) {
+        _stationNameCtrls[i].text = widget.stations[i].name;
+      }
+      if (_stationHeightCtrls[i].text != widget.stations[i].height) {
+        _stationHeightCtrls[i].text = widget.stations[i].height;
+      }
+      if (_stationGroundCtrls[i].text != widget.stations[i].groundElevation) {
+        _stationGroundCtrls[i].text = widget.stations[i].groundElevation;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SurveyHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_titleController.text != widget.projectTitle) {
+      _titleController.text = widget.projectTitle;
+    }
+    if (_dateTimeController.text != widget.surveyDateTime) {
+      _dateTimeController.text = widget.surveyDateTime;
+    }
+    if (_coordsController.text != widget.startCoordinates) {
+      _coordsController.text = widget.startCoordinates;
+    }
+    _syncStationControllers();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _dateTimeController.dispose();
+    _coordsController.dispose();
+    for (final c in _stationNameCtrls) {
+      c.dispose();
+    }
+    for (final c in _stationHeightCtrls) {
+      c.dispose();
+    }
+    for (final c in _stationGroundCtrls) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _pickDateTimeNative(BuildContext context) async {
+    final parsed =
+        DateTime.tryParse(widget.surveyDateTime) ?? DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: parsed,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(2050),
+    );
+    if (date == null || !context.mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(parsed),
+    );
+    if (time == null) return;
+    final dt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    widget.onSurveyDateTimeChanged(formatLocalDateTimeInput(dt));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isClosed = widget.projectStatus == ProjectStatus.closed;
+    final hasAnyPlan =
+        widget.planImgPaths.any((p) => p != null && p.isNotEmpty);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (isClosed) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.crosshairRed.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.crosshairRed.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: AppColors.crosshairRed,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Progetto chiuso in archivio (sola lettura).',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.crosshairRed,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: widget.onUnlockProject,
+                      icon: const Icon(Icons.lock_open_rounded, size: 15),
+                      label: const Text('Riapri'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.excelGreen,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Row(
+              children: [
+                Icon(Icons.business_rounded, size: 20, color: scheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'Cantiere e Stazioni',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _titleController,
+              enabled: !isClosed,
+              onChanged: widget.onProjectTitleChanged,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Nome Cantiere / Progetto',
+                hintText: 'Es. Rilievo piazzale nord',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _dateTimeController,
+              enabled: !isClosed,
+              onChanged: widget.onSurveyDateTimeChanged,
+              readOnly: true,
+              onTap: isClosed ? null : () => _pickDateTimeNative(context),
+              style: const TextStyle(
+                fontFamily: AppTheme.fontMono,
+                fontSize: 13,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Data e ora rilievo',
+                prefixIcon: const Icon(Icons.event_outlined, size: 18),
+                suffixIcon: isClosed
+                    ? null
+                    : IconButton(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          widget.onRefreshSurveyDateTime();
+                        },
+                        icon: const Icon(Icons.schedule, size: 18),
+                        tooltip: 'Imposta adesso',
+                      ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _coordsController,
+                    enabled: !isClosed,
+                    onChanged: widget.onStartCoordinatesChanged,
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 12.5,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Coordinate GPS inizio',
+                      hintText: 'Lat, Lon',
+                      prefixIcon: Icon(Icons.my_location_outlined, size: 18),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.tonalIcon(
+                    onPressed: (isClosed || widget.isLocating)
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            widget.onCaptureGps();
+                          },
+                    icon: widget.isLocating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.gps_fixed, size: 18),
+                    label: const Text('GPS'),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                Text(
+                  'Sorgente foto',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SegmentedButton<PhotoSource>(
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: PhotoSource.camera,
+                        icon: Icon(Icons.camera_alt_outlined, size: 16),
+                        label: Text(
+                          'Camera',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: PhotoSource.gallery,
+                        icon: Icon(Icons.photo_library_outlined, size: 16),
+                        label: Text(
+                          'Galleria',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                    ],
+                    selected: {widget.photoSource},
+                    onSelectionChanged: (sel) {
+                      if (sel.isNotEmpty) {
+                        HapticFeedback.selectionClick();
+                        widget.onPhotoSourceSelected(sel.first);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                const Icon(
+                  Icons.change_history_rounded,
+                  size: 18,
+                  color: AppColors.crosshairRed,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Stazioni (${widget.stations.length})',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                if (!isClosed)
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onAddStation();
+                    },
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Stazione'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < widget.stations.length; i++) ...[
+              _StationRow(
+                index: i,
+                station: widget.stations[i],
+                nameController: _stationNameCtrls[i],
+                heightController: _stationHeightCtrls[i],
+                groundController: _stationGroundCtrls[i],
+                computedGroundHint: i < widget.computedStationGrounds.length
+                    ? widget.computedStationGrounds[i].toStringAsFixed(2)
+                    : '0.00',
+                enabled: !isClosed,
+                hasAnyPlan: hasAnyPlan,
+                canDelete: widget.stations.length > 1,
+                onNameChanged: (val) =>
+                    widget.onStationChanged(i, name: val),
+                onHeightChanged: (val) =>
+                    widget.onStationChanged(i, height: val),
+                onGroundChanged: (val) =>
+                    widget.onStationChanged(i, groundElevation: val),
+                onPinTap: () => widget.onOpenStationPlanPin(i),
+                onDelete: () => widget.onRemoveStation(i),
+              ),
+              if (i < widget.stations.length - 1) const SizedBox(height: 8),
+            ],
+            const Divider(height: 24),
+            Row(
+              children: [
+                const Icon(
+                  Icons.map_outlined,
+                  size: 18,
+                  color: AppColors.stationBlue,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Planimetrie di cantiere (${widget.planImgPaths.length})',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                if (!isClosed)
+                  FilledButton.tonalIcon(
+                    onPressed: widget.planImgPaths.length >= kMaxPlanCount
+                        ? null
+                        : () {
+                            HapticFeedback.selectionClick();
+                            widget.onAddPlan();
+                          },
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Aggiungi'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < widget.planImgPaths.length; i += 2) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _PlanTileButton(
+                      planNumber: i + 1,
+                      title: 'Planimetria ${i + 1}',
+                      imagePath: widget.planImgPaths[i],
+                      enabled: !isClosed,
+                      canRemoveSlot: !isClosed && (i + 1) > kDefaultPlanCount,
+                      onPick: () => widget.onLoadPlan(i + 1),
+                      onRemoveImage: () => widget.onRemovePlan(i + 1),
+                      onRemoveSlot: () => widget.onRemovePlanSlot(i + 1),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: i + 1 < widget.planImgPaths.length
+                        ? _PlanTileButton(
+                            planNumber: i + 2,
+                            title: 'Planimetria ${i + 2}',
+                            imagePath: widget.planImgPaths[i + 1],
+                            enabled: !isClosed,
+                            canRemoveSlot:
+                                !isClosed && (i + 2) > kDefaultPlanCount,
+                            onPick: () => widget.onLoadPlan(i + 2),
+                            onRemoveImage: () => widget.onRemovePlan(i + 2),
+                            onRemoveSlot: () => widget.onRemovePlanSlot(i + 2),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+              if (i + 2 < widget.planImgPaths.length) const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StationRow extends StatelessWidget {
+  const _StationRow({
+    required this.index,
+    required this.station,
+    required this.nameController,
+    required this.heightController,
+    required this.groundController,
+    required this.computedGroundHint,
+    required this.enabled,
+    required this.hasAnyPlan,
+    required this.canDelete,
+    required this.onNameChanged,
+    required this.onHeightChanged,
+    required this.onGroundChanged,
+    required this.onPinTap,
+    required this.onDelete,
+  });
+
+  final int index;
+  final SurveyStation station;
+  final TextEditingController nameController;
+  final TextEditingController heightController;
+  final TextEditingController groundController;
+  final String computedGroundHint;
+  final bool enabled;
+  final bool hasAnyPlan;
+  final bool canDelete;
+  final ValueChanged<String> onNameChanged;
+  final ValueChanged<String> onHeightChanged;
+  final ValueChanged<String> onGroundChanged;
+  final VoidCallback onPinTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasPin = station.planParams != null;
+
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: nameController,
+                    enabled: enabled,
+                    onChanged: onNameChanged,
+                    decoration: InputDecoration(
+                      labelText: 'Stazione ${index + 1}',
+                      hintText: 'Es. ST${index + 1}',
+                      fillColor: scheme.surface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  onPressed: enabled ? onPinTap : null,
+                  style: IconButton.styleFrom(
+                    backgroundColor: hasPin
+                        ? AppColors.crosshairRed
+                        : (hasAnyPlan
+                            ? AppColors.crosshairRed.withValues(alpha: 0.14)
+                            : null),
+                    foregroundColor: hasPin
+                        ? Colors.white
+                        : (hasAnyPlan ? AppColors.crosshairRed : null),
+                  ),
+                  icon: const Icon(Icons.change_history_rounded, size: 20),
+                  tooltip: hasPin
+                      ? 'Modifica simbolo rosso su Plan ${station.planIndex}'
+                      : 'Posiziona simbolo rosso su planimetria',
+                ),
+                if (canDelete && enabled)
+                  IconButton(
+                    onPressed: onDelete,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: scheme.error,
+                    ),
+                    tooltip: 'Rimuovi stazione',
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: heightController,
+                    enabled: enabled,
+                    onChanged: onHeightChanged,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    style: const TextStyle(fontFamily: AppTheme.fontMono),
+                    decoration: InputDecoration(
+                      labelText: 'Alt. str. (m)',
+                      hintText: '1.55',
+                      fillColor: scheme.surface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: groundController,
+                    enabled: enabled,
+                    onChanged: onGroundChanged,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    style: const TextStyle(fontFamily: AppTheme.fontMono),
+                    decoration: InputDecoration(
+                      labelText: 'Q. terra rel. ST1',
+                      hintText: computedGroundHint,
+                      fillColor: scheme.surface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlanTileButton extends StatelessWidget {
+  const _PlanTileButton({
+    required this.planNumber,
+    required this.title,
+    required this.imagePath,
+    required this.enabled,
+    required this.canRemoveSlot,
+    required this.onPick,
+    required this.onRemoveImage,
+    required this.onRemoveSlot,
+  });
+
+  final int planNumber;
+  final String title;
+  final String? imagePath;
+  final bool enabled;
+  final bool canRemoveSlot;
+  final VoidCallback onPick;
+  final VoidCallback onRemoveImage;
+  final VoidCallback onRemoveSlot;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasFile = imagePath != null && mediaExistsSync(imagePath);
+
+    return Material(
+      color: hasFile
+          ? scheme.secondaryContainer.withValues(alpha: 0.45)
+          : scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: hasFile
+            ? () => showDialog<void>(
+                  context: context,
+                  builder: (_) => PhotoPreviewDialog(
+                    imagePath: imagePath!,
+                    title: title,
+                  ),
+                )
+            : (enabled ? onPick : null),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  color: scheme.surfaceContainerHigh,
+                  child: hasFile
+                      ? buildMediaImage(imagePath!, fit: BoxFit.cover)
+                      : Icon(
+                          Icons.map_outlined,
+                          size: 20,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Plan $planNumber',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    InkWell(
+                      onTap: enabled ? onPick : null,
+                      child: Text(
+                        hasFile ? 'Cambia foto' : 'Carica foto',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color:
+                              enabled ? scheme.primary : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (hasFile && enabled)
+                IconButton(
+                  onPressed: onRemoveImage,
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: scheme.error,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  tooltip: 'Rimuovi foto $title',
+                )
+              else if (canRemoveSlot)
+                IconButton(
+                  onPressed: onRemoveSlot,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  tooltip: 'Elimina $title',
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

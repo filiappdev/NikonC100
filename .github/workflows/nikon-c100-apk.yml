@@ -54,8 +54,8 @@ jobs:
           import base64, json, os, re
 
           raw = os.environ["GOOGLE_SERVICES_JSON_BASE64"].strip()
-          out_path = "flutter_app/android/app/google-services.json"
-          cfg_path = "flutter_app/assets/firebase-applet-config.json"
+          out_path = "android/app/google-services.json"
+          cfg_path = "assets/firebase-applet-config.json"
           expected_pkg = "com.filiappdev.app.rilievonic100.android"
           expected_proj = "rilievo-nc100-app"
 
@@ -145,7 +145,7 @@ jobs:
             exit 1
           fi
 
-          mkdir -p flutter_app/android/app
+          mkdir -p android/app
 
           python3 - <<'PY'
           import base64, os, re
@@ -157,7 +157,7 @@ jobs:
           if not keystore_bytes:
               raise SystemExit("ANDROID_KEYSTORE_BASE64 decodificato risulta vuoto.")
 
-          with open("flutter_app/android/app/release.keystore", "wb") as f:
+          with open("android/app/release.keystore", "wb") as f:
               f.write(keystore_bytes)
 
           store_pw = os.environ["ANDROID_KEYSTORE_PASSWORD"]
@@ -180,16 +180,16 @@ jobs:
               f"keyPassword={esc(key_pw)}",
               "",
           ])
-          with open("flutter_app/android/key.properties", "w", encoding="utf-8") as f:
+          with open("android/key.properties", "w", encoding="utf-8") as f:
               f.write(props)
-          with open("flutter_app/android/keystore.properties", "w", encoding="utf-8") as f:
+          with open("android/keystore.properties", "w", encoding="utf-8") as f:
               f.write(props)
-          with open("flutter_app/android/app/keystore.properties", "w", encoding="utf-8") as f:
+          with open("android/app/keystore.properties", "w", encoding="utf-8") as f:
               f.write(props)
           PY
 
           CERT_INFO=$(keytool -list -v \
-            -keystore flutter_app/android/app/release.keystore \
+            -keystore android/app/release.keystore \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS")
           SHA1=$(echo "$CERT_INFO" | grep -m1 "SHA1:" | sed 's/.*SHA1:[[:space:]]*//')
@@ -209,7 +209,7 @@ jobs:
           python3 - <<'PY'
           import json, os
 
-          gs_path = "flutter_app/android/app/google-services.json"
+          gs_path = "android/app/google-services.json"
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
           sha1 = os.environ.get("SHA1", "")
           sha1_plain = os.environ.get("SHA1_PLAIN", "")
@@ -267,7 +267,6 @@ jobs:
           PY
 
       - name: Compute Incremental Timestamp Version & Build Flutter Release APK
-        working-directory: flutter_app
         shell: bash
         run: |
           set -e
@@ -296,7 +295,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nikon-c100-apk-${{ github.run_number }}
-          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 
       - name: Check optional Firebase App Distribution config
@@ -319,7 +318,7 @@ jobs:
         with:
           appId: ${{ secrets.FIREBASE_APP_ID }}
           serviceCredentialsFileContent: ${{ secrets.CREDENTIAL_FILE_CONTENT }}
-          file: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          file: build/app/outputs/flutter-apk/app-release.apk
           groups: ${{ vars.FIREBASE_TESTER_GROUPS }}
           testers: ${{ vars.FIREBASE_TESTERS }}
           releaseNotes: "Build #${{ github.run_number }} - Nikon C-100 Flutter Nativo"
@@ -328,4 +327,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f flutter_app/android/app/release.keystore flutter_app/android/key.properties flutter_app/android/keystore.properties flutter_app/android/app/keystore.properties flutter_app/android/app/google-services.json
+          rm -f android/app/release.keystore android/key.properties android/keystore.properties android/app/keystore.properties android/app/google-services.json

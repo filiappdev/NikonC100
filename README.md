@@ -1,27 +1,24 @@
-# Rilievo Disto
+# Rilievo Disto — Flutter Port
 
-Applicazione web React + TypeScript per rilievi sul campo con distanziometro laser Leica DISTO (Classic e D5).
+Porting completo dell'applicazione **Rilievo Disto** in Flutter (Dart + Material 3).
 
-## Funzionalità principali
+## Funzionalità incluse
 
-- **Acquisizione misura & OCR display**: Acquisizione foto da fotocamera browser o galleria, pre-elaborazione contrasto dedicata per `DISTO Classic` e `DISTO D5` ed estrazione automatica della misura tramite Tesseract.js (`Leggi OCR`).
-- **Dettatura vocale (it-IT)**: Inserimento vocale tramite Web Speech API per i campi `Misura da punto`, `A punto` e `Note`, più copia rapida dell'ultimo `A punto`.
-- **Mirino collimato interattivo (DA / A)**: Acquisizione live con mirino trascinabile oppure calibrazione di precisione (`Posizione X`, `Posizione Y`, `Scala`, `Angolo`) con salvataggio dell'immagine collimata e conservazione del file originale per modifiche successive.
-- **Persistenza locale**: Salvataggio automatico su IndexedDB (punti e foto) e `localStorage` (cantiere, modello DISTO, tema chiaro/scuro).
-- **Esportazione completa**: Generazione e download diretto di file **Excel (.xlsx)**, **CSV (.csv)** e **pacchetto ZIP completo** (`CSV + JSON + XLSX + cartella foto/`).
+- **Header & Impostazioni**: Titolo cantiere, selettore modello (`DISTO Classic` / `DISTO D5`), tema chiaro/scuro persistito su `SharedPreferences` e login Google opzionale con sincronizzazione cloud Firebase Firestore.
+- **Acquisizione Schermo & OCR**: Fotocamera live (`camera`) con guida rettangolare arancione o selettore galleria (`image_picker`), pre-elaborazione contrasto/scala di grigi (`package:image`) ed estrazione misura con `google_mlkit_text_recognition`.
+- **Dettatura Vocale (`it-IT`)**: Riconoscimento vocale tramite `speech_to_text` per `Misura da punto`, `A punto` e `Note`, più copia rapida dell'ultimo `A punto`.
+- **Mirino Collimato (`DA` / `A`)**: Sovrapposizione live su fotocamera ed editor interattivo (`CrosshairEditorScreen`) con trascinamento diretto e cursori `Posizione X`, `Posizione Y`, `Scala`, `Angolo`, salvataggio immagine collimata e conservazione dell'originale per modifiche future.
+- **Database Locale & Esportazione**: Persistenza su SQLite (`sqflite`), tabella a 6 colonne con anteprima zoomabile (`InteractiveViewer`), modifica/eliminazione/svuotamento ed export/condivisione nativa (`share_plus`) di `.xlsx`, `.csv` e `_pacchetto_completo.zip` (`CSV + JSON + XLSX + foto/`).
 
-## Avvio locale
-
-```bash
-npm install
-npm run dev
-```
-
-L'applicazione viene eseguita su `http://localhost:3000`.
-
-## Build e verifica
+## Avvio in locale
 
 ```bash
-npm run build
-npm run lint
+flutter pub get
+flutter run
 ```
+
+### Permessi nativi richiesti
+
+- **Android (`android/app/src/main/AndroidManifest.xml`)**: `CAMERA`, `RECORD_AUDIO`, `INTERNET`.
+- **iOS (`ios/Runner/Info.plist`)**: `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`.
+- **Firebase nativo**: esegui `flutterfire configure` se vuoi generare `google-services.json` / `GoogleService-Info.plist` per le build mobile; l'app legge comunque `assets/firebase-applet-config.json` all'avvio.
