@@ -244,7 +244,7 @@ void _drawDashedLine(
 ) {
   final dx = p2.dx - p1.dx;
   final dy = p2.dy - p1.dy;
-  final dist = math.hypot(dx, dy);
+  final dist = math.sqrt(dx * dx + dy * dy);
   if (dist <= 0) return;
   final ux = dx / dist;
   final uy = dy / dist;

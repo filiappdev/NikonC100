@@ -89,11 +89,11 @@ void main() {
       expect(normalizePlanIndex(5), 5);
       expect(normalizePlanIndex(25), 20);
 
-      final proj = SurveyProject(
+      const proj = SurveyProject(
         id: 'p1',
         createdAtMillis: 1,
         updatedAtMillis: 1,
-        planImgPaths: const ['a.jpg', null, 'c.jpg'],
+        planImgPaths: ['a.jpg', null, 'c.jpg'],
       );
       expect(proj.effectivePlans.length, 3);
       expect(proj.planImageAt(3), 'c.jpg');
