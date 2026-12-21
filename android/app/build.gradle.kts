@@ -32,10 +32,10 @@ fun resolveIncrementalVersionCode(): Int {
     val envBuild = System.getenv("BUILD_NUMBER")?.toLongOrNull()
     val flutterCode = flutter.versionCode.toLong()
     val epochMinutes = System.currentTimeMillis() / 60000L
-    val chosen = when {
-        envBuild != null && envBuild > 0L -> envBuild
-        flutterCode > 1L -> flutterCode
-        else -> epochMinutes
+    val chosen = if (envBuild != null && envBuild > 0L) {
+        envBuild
+    } else {
+        maxOf(flutterCode, epochMinutes)
     }
     return chosen.coerceAtMost(2100000000L).toInt()
 }
@@ -43,12 +43,18 @@ fun resolveIncrementalVersionCode(): Int {
 fun resolveTimestampVersionName(): String {
     val envName = System.getenv("VERSION_NAME")?.trim()
     if (!envName.isNullOrEmpty()) return envName
-    val flutterName = flutter.versionName.trim()
-    if (flutterName.isNotEmpty() && flutterName != "1.0.0") return flutterName
     val fmt = SimpleDateFormat("yyMMddHHmm", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }
-    return "1.0.${fmt.format(Date())}"
+    val liveName = "1.0.${fmt.format(Date())}"
+    val flutterName = flutter.versionName.trim()
+    val epochMinutes = System.currentTimeMillis() / 60000L
+    val flutterCode = flutter.versionCode.toLong()
+    return if (flutterName.isNotEmpty() && flutterName != "1.0.0" && flutterCode >= epochMinutes) {
+        flutterName
+    } else {
+        liveName
+    }
 }
 
 android {

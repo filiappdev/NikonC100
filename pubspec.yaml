@@ -1,7 +1,7 @@
 name: rilievo_nikon_c100
 description: App per rilievi topografici con Nikon C-100 (OCR display HA/HD/VD, planimetrie con pin blu/rossi, export XLSX con foto e DXF AC1009).
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.2612211315+29964315
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

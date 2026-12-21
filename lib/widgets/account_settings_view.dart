@@ -5,11 +5,11 @@ import '../theme/app_theme.dart';
 
 const String kAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.0.0',
+  defaultValue: '1.0.2612211315',
 );
 const String kBuildNumber = String.fromEnvironment(
   'BUILD_NUMBER',
-  defaultValue: '1',
+  defaultValue: '29964315',
 );
 
 class AccountSettingsView extends StatelessWidget {
@@ -279,8 +279,12 @@ class AccountSettingsView extends StatelessWidget {
                   'Versione applicazione',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
+                subtitle: Text(
+                  'Build progressiva #$kBuildNumber',
+                  style: theme.textTheme.bodySmall,
+                ),
                 trailing: Text(
-                  '$kAppVersion ($kBuildNumber)',
+                  'v$kAppVersion',
                   style: TextStyle(
                     fontFamily: AppTheme.fontMono,
                     fontWeight: FontWeight.w700,

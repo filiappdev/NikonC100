@@ -48,11 +48,19 @@ jobs:
         run: |
           set -e
           BASE_PATH="${PAGES_BASE_PATH%/}/"
-          echo "Building Flutter Web with base-href=${BASE_PATH}"
+          TS=$(date -u +%y%m%d%H%M)
+          SAFE_CODE=$(( $(date -u +%s) / 60 ))
+          VERSION_NAME="1.0.${TS}"
+          echo "Building Flutter Web (${VERSION_NAME}+${SAFE_CODE}) with base-href=${BASE_PATH}"
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-          flutter build web --release --base-href "${BASE_PATH}"
+          flutter build web --release \
+            --base-href "${BASE_PATH}" \
+            --build-number="$SAFE_CODE" \
+            --build-name="$VERSION_NAME" \
+            --dart-define="APP_VERSION=$VERSION_NAME" \
+            --dart-define="BUILD_NUMBER=$SAFE_CODE"
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
 
