@@ -126,30 +126,34 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
     SurveyViewModel vm, {
     int planNumber = 1,
   }) async {
-    final picked = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 92,
-      maxWidth: 2048,
-    );
-    if (picked == null) return;
-    final bytes = await picked.readAsBytes();
-    switch (mode) {
-      case CameraCaptureMode.screenOcr:
-        await vm.onScreenPhotoPicked(picked.path, bytes: bytes);
-      case CameraCaptureMode.refDaCrosshair:
-        await vm.onReferencePhotoPicked(
-          isDa: true,
-          sourcePath: picked.path,
-          sourceBytes: bytes,
-        );
-      case CameraCaptureMode.refACrosshair:
-        await vm.onReferencePhotoPicked(
-          isDa: false,
-          sourcePath: picked.path,
-          sourceBytes: bytes,
-        );
-      case CameraCaptureMode.plan:
-        await vm.onPlanPhotoPicked(planNumber, picked.path, bytes: bytes);
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 92,
+        maxWidth: 2048,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      switch (mode) {
+        case CameraCaptureMode.screenOcr:
+          await vm.onScreenPhotoPicked(picked.path, bytes: bytes);
+        case CameraCaptureMode.refDaCrosshair:
+          await vm.onReferencePhotoPicked(
+            isDa: true,
+            sourcePath: picked.path,
+            sourceBytes: bytes,
+          );
+        case CameraCaptureMode.refACrosshair:
+          await vm.onReferencePhotoPicked(
+            isDa: false,
+            sourcePath: picked.path,
+            sourceBytes: bytes,
+          );
+        case CameraCaptureMode.plan:
+          await vm.onPlanPhotoPicked(planNumber, picked.path, bytes: bytes);
+      }
+    } catch (_) {
+      vm.notifyMessage('Impossibile accedere alla galleria su questo dispositivo.');
     }
   }
 
@@ -417,6 +421,13 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
         planNumber: capture.planNumber,
         distoModel: vm.settings.distoModel,
         initialCrosshairParams: initialCrosshair,
+        onScreenBurstCaptured: (primaryPath, burstPaths) async {
+          setState(() => _activeCameraCapture = null);
+          await vm.onScreenPhotoPicked(
+            primaryPath,
+            burstFramePaths: burstPaths,
+          );
+        },
         onCaptured: (path, liveParams) async {
           setState(() => _activeCameraCapture = null);
           switch (capture.mode) {

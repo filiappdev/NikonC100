@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,7 @@ class CameraCaptureScreen extends StatefulWidget {
     required this.mode,
     required this.distoModel,
     required this.onCaptured,
+    this.onScreenBurstCaptured,
     required this.onPickFromGallery,
     required this.onClose,
     this.planNumber = 1,
@@ -32,6 +34,8 @@ class CameraCaptureScreen extends StatefulWidget {
   final CameraCaptureMode mode;
   final DistoModel distoModel;
   final void Function(String path, CrosshairParams liveParams) onCaptured;
+  final void Function(String primaryPath, List<String> burstPaths)?
+      onScreenBurstCaptured;
   final VoidCallback onPickFromGallery;
   final VoidCallback onClose;
   final int planNumber;
@@ -45,6 +49,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   CameraController? _controller;
   String? _cameraError;
   bool _isTakingPhoto = false;
+  String? _captureStatusText;
   late CrosshairParams _crosshairParams;
   CrosshairParams _gestureStartParams = const CrosshairParams();
   Offset? _lastFocalPoint;
@@ -54,11 +59,22 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   bool _showReticleControls = true;
   Size _previewSize = Size.zero;
 
+  bool _torchOn = false;
+  bool _aeAfLocked = false;
+  bool _evSupported = false;
+  bool _isDisposed = false;
+  double _minEv = -2.0;
+  double _maxEv = 2.0;
+  double _currentEv = -0.6;
+  Offset? _roiFocusNorm;
+  Timer? _aeLockTimer;
+
   bool get _isCrosshairMode =>
       widget.mode == CameraCaptureMode.refDaCrosshair ||
       widget.mode == CameraCaptureMode.refACrosshair;
 
   bool get _isPlanMode => widget.mode == CameraCaptureMode.plan;
+  bool get _isScreenOcrMode => widget.mode == CameraCaptureMode.screenOcr;
 
   @override
   void initState() {
@@ -73,6 +89,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   Future<void> _initCamera() async {
     try {
       final cameras = await availableCameras();
+      if (_isDisposed || !mounted) return;
       if (cameras.isEmpty) {
         setState(() => _cameraError = 'Nessuna fotocamera disponibile.');
         return;
@@ -87,21 +104,166 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
         enableAudio: false,
       );
       await ctrl.initialize();
-      if (!mounted) {
+      if (_isDisposed || !mounted) {
+        await ctrl.dispose();
+        return;
+      }
+
+      // Regola 1: disattiva sempre il flash diretto all'avvio per evitare riflessi a specchio.
+      try {
+        await ctrl.setFlashMode(FlashMode.off);
+      } catch (_) {}
+
+      if (_isScreenOcrMode) {
+        await _configureScreenOcrCamera(ctrl);
+      }
+
+      if (_isDisposed || !mounted) {
         await ctrl.dispose();
         return;
       }
       setState(() => _controller = ctrl);
     } catch (e) {
-      if (mounted) {
+      if (!_isDisposed && mounted) {
         setState(() => _cameraError = e.toString());
       }
     }
   }
 
+  Future<void> _configureScreenOcrCamera(CameraController ctrl) async {
+    // Regola 2: imposta EV leggermente negativo (-0.6) e blocco AE/AF sul ROI del display.
+    try {
+      final minEv = await ctrl.getMinExposureOffset();
+      final maxEv = await ctrl.getMaxExposureOffset();
+      if (maxEv > minEv) {
+        final targetEv = (-0.6).clamp(minEv, maxEv).toDouble();
+        await ctrl.setExposureOffset(targetEv);
+        if (mounted) {
+          _minEv = minEv;
+          _maxEv = maxEv;
+          _currentEv = targetEv;
+          _evSupported = true;
+        }
+      }
+    } catch (_) {}
+
+    await _focusAndMeterOnRoi(ctrl, const Offset(0.5, 0.5), autoLockAfter: true);
+  }
+
+  Future<void> _focusAndMeterOnRoi(
+    CameraController ctrl,
+    Offset normPoint, {
+    bool autoLockAfter = true,
+  }) async {
+    final safePt = Offset(
+      normPoint.dx.clamp(0.05, 0.95).toDouble(),
+      normPoint.dy.clamp(0.05, 0.95).toDouble(),
+    );
+    _aeLockTimer?.cancel();
+    try {
+      await ctrl.setExposureMode(ExposureMode.auto);
+    } catch (_) {}
+    try {
+      await ctrl.setFocusMode(FocusMode.auto);
+    } catch (_) {}
+    try {
+      await ctrl.setExposurePoint(safePt);
+    } catch (_) {}
+    try {
+      await ctrl.setFocusPoint(safePt);
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        _roiFocusNorm = safePt;
+        _aeAfLocked = false;
+      });
+    }
+
+    if (autoLockAfter) {
+      _aeLockTimer = Timer(const Duration(milliseconds: 650), () async {
+        if (!mounted || _controller != ctrl) return;
+        await _setAeAfLock(true, ctrlOverride: ctrl);
+      });
+    }
+  }
+
+  Future<void> _setAeAfLock(
+    bool lock, {
+    CameraController? ctrlOverride,
+  }) async {
+    final ctrl = ctrlOverride ?? _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    _aeLockTimer?.cancel();
+    try {
+      await ctrl.setExposureMode(
+        lock ? ExposureMode.locked : ExposureMode.auto,
+      );
+    } catch (_) {}
+    try {
+      await ctrl.setFocusMode(
+        lock ? FocusMode.locked : FocusMode.auto,
+      );
+    } catch (_) {}
+    if (mounted) {
+      setState(() => _aeAfLocked = lock);
+    }
+  }
+
+  Future<void> _toggleTorch() async {
+    final ctrl = _controller;
+    if (_isDisposed || ctrl == null || !ctrl.value.isInitialized) return;
+    final next = !_torchOn;
+    try {
+      await ctrl.setFlashMode(next ? FlashMode.torch : FlashMode.off);
+      if (!_isDisposed && mounted) {
+        setState(() => _torchOn = next);
+      }
+      HapticFeedback.selectionClick();
+    } catch (_) {
+      if (!_isDisposed && mounted) {
+        setState(() => _torchOn = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Torcia hardware non disponibile su questa fotocamera.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+      }
+    }
+  }
+
+  Future<void> _updateEv(double value) async {
+    final ctrl = _controller;
+    if (_isDisposed || ctrl == null || !ctrl.value.isInitialized || !_evSupported) {
+      return;
+    }
+    final clamped = value.clamp(_minEv, _maxEv).toDouble();
+    setState(() => _currentEv = clamped);
+    try {
+      await ctrl.setExposureOffset(clamped);
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
-    _controller?.dispose();
+    _isDisposed = true;
+    _aeLockTimer?.cancel();
+    final ctrl = _controller;
+    _controller = null;
+    if (ctrl != null) {
+      if (_torchOn) {
+        unawaited(
+          ctrl.setFlashMode(FlashMode.off).catchError((_) {}).whenComplete(
+                ctrl.dispose,
+              ),
+        );
+      } else {
+        ctrl.dispose();
+      }
+    }
     super.dispose();
   }
 
@@ -262,26 +424,87 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
   Future<void> _takePhoto() async {
     final ctrl = _controller;
-    if (ctrl == null || !ctrl.value.isInitialized || _isTakingPhoto) return;
+    if (_isDisposed || ctrl == null || !ctrl.value.isInitialized || _isTakingPhoto) {
+      return;
+    }
     HapticFeedback.mediumImpact();
-    setState(() => _isTakingPhoto = true);
+    setState(() {
+      _isTakingPhoto = true;
+      _captureStatusText =
+          _isScreenOcrMode ? 'Blocco AE/AF e scatto 1/3...' : null;
+    });
     try {
+      if (_isScreenOcrMode) {
+        if (!_aeAfLocked) {
+          await _setAeAfLock(true, ctrlOverride: ctrl);
+        }
+        // Capture up to 3 raw frames back-to-back first so JPEG cropping never
+        // delays consecutive shutter releases or stalls on frame 1.
+        final rawFrames = <Uint8List>[];
+        final startedAt = DateTime.now();
+        const targetFrames = 3;
+        for (var i = 0; i < targetFrames; i++) {
+          if (_isDisposed || !mounted) return;
+          if (i > 0 &&
+              DateTime.now().difference(startedAt).inMilliseconds > 2600) {
+            break;
+          }
+          if (mounted) {
+            setState(
+              () => _captureStatusText = 'Scatto OCR ${i + 1}/$targetFrames...',
+            );
+          }
+          try {
+            final file = await ctrl.takePicture();
+            final rawBytes = await file.readAsBytes();
+            if (rawBytes.isNotEmpty) {
+              rawFrames.add(rawBytes);
+            }
+          } catch (e) {
+            if (rawFrames.isEmpty) rethrow;
+            break;
+          }
+          if (i + 1 < targetFrames) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+        }
+        if (_isDisposed || !mounted || rawFrames.isEmpty) return;
+        if (mounted) {
+          setState(
+            () => _captureStatusText = 'Ritaglio ROI (${rawFrames.length} frame)...',
+          );
+        }
+        final burstPaths = <String>[];
+        for (final rawBytes in rawFrames) {
+          if (_isDisposed || !mounted) return;
+          final croppedPath = await _cropToLcdGuide(rawBytes);
+          burstPaths.add(croppedPath);
+        }
+        if (_isDisposed || !mounted || burstPaths.isEmpty) return;
+        final primaryPath = burstPaths[burstPaths.length ~/ 2];
+        if (widget.onScreenBurstCaptured != null) {
+          widget.onScreenBurstCaptured!(primaryPath, burstPaths);
+        } else {
+          widget.onCaptured(primaryPath, _crosshairParams);
+        }
+        return;
+      }
+
       final file = await ctrl.takePicture();
       final rawBytes = await file.readAsBytes();
-      final outPath = widget.mode == CameraCaptureMode.screenOcr
-          ? await _cropToLcdGuide(rawBytes)
-          : await writeMediaBytes(
-              rawBytes,
-              prefix: 'cam_raw',
-              ext: 'jpg',
-              temporary: true,
-            );
-      if (!mounted) return;
+      final outPath = await writeMediaBytes(
+        rawBytes,
+        prefix: 'cam_raw',
+        ext: 'jpg',
+        temporary: true,
+      );
+      if (_isDisposed || !mounted) return;
       widget.onCaptured(outPath, _crosshairParams);
     } catch (e) {
-      if (mounted) {
+      if (!_isDisposed && mounted) {
         setState(() {
           _isTakingPhoto = false;
+          _captureStatusText = null;
           _cameraError = e.toString();
         });
       }
@@ -301,7 +524,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
         ? 'Trascina, pizzica o usa i cursori per regolare il reticolo, poi scatta.'
         : _isPlanMode
             ? 'Inquadra tutta la planimetria o lo schizzo in piano, poi scatta.'
-            : 'Allinea le 3 righe nel riquadro: 1ª VD (m), 2ª HA (G), 3ª HD (m).';
+            : (_torchOn
+                ? 'Torcia ON: illumina di lato a 45° (mai frontale sul vetro) · Acquisizione 3 frame OCR.'
+                : 'Attiva la retroilluminazione del C-100 o la torcia a 45° · Tocca il display per ROI.');
 
     return PopScope(
       canPop: false,
@@ -322,6 +547,19 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           actions: [
+            if (_controller != null && _controller!.value.isInitialized)
+              IconButton(
+                onPressed: _toggleTorch,
+                icon: Icon(
+                  _torchOn
+                      ? Icons.flashlight_on_rounded
+                      : Icons.flashlight_off_outlined,
+                  color: _torchOn ? AppColors.nikonYellow : Colors.white,
+                ),
+                tooltip: _torchOn
+                    ? 'Spegni torcia'
+                    : 'Accendi torcia (luce a 45°)',
+              ),
             IconButton(
               onPressed: widget.onPickFromGallery,
               icon: const Icon(Icons.photo_library_outlined),
@@ -463,33 +701,302 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                                         ),
                                       ),
                                     )
-                                  : LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        final boxSize = Size(
-                                          constraints.maxWidth,
-                                          constraints.maxHeight,
-                                        );
-                                        _previewSize = boxSize;
-                                        return Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            CameraPreview(_controller!),
-                                            if (_isPlanMode)
-                                              CustomPaint(
-                                                painter: _PlanGuidePainter(),
-                                              )
-                                            else
-                                              CustomPaint(
-                                                painter: _LcdGuidePainter(),
-                                              ),
-                                          ],
+                                  : Center(
+                                      child: AspectRatio(
+                                        aspectRatio:
+                                            _resolveCrosshairPreviewAspect(
+                                          context,
+                                        ),
+                                        child: LayoutBuilder(
+                                          builder: (context, constraints) {
+                                            final boxSize = Size(
+                                              constraints.maxWidth,
+                                              constraints.maxHeight,
+                                            );
+                                            _previewSize = boxSize;
+                                            return GestureDetector(
+                                              onTapUp: _isScreenOcrMode &&
+                                                      _controller != null
+                                                  ? (d) {
+                                                      if (boxSize.width > 0 &&
+                                                          boxSize.height > 0) {
+                                                        _focusAndMeterOnRoi(
+                                                          _controller!,
+                                                          Offset(
+                                                            d.localPosition.dx /
+                                                                boxSize.width,
+                                                            d.localPosition.dy /
+                                                                boxSize.height,
+                                                          ),
+                                                          autoLockAfter: true,
+                                                        );
+                                                      }
+                                                    }
+                                                  : null,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              CameraPreview(_controller!),
+                                              if (_isPlanMode)
+                                                CustomPaint(
+                                                  painter: _PlanGuidePainter(),
+                                                )
+                                              else
+                                                CustomPaint(
+                                                  painter: _LcdGuidePainter(),
+                                                ),
+                                              if (_isScreenOcrMode &&
+                                                  _roiFocusNorm != null)
+                                                Positioned(
+                                                  left: _roiFocusNorm!.dx *
+                                                          boxSize.width -
+                                                      18,
+                                                  top: _roiFocusNorm!.dy *
+                                                          boxSize.height -
+                                                      18,
+                                                  child: IgnorePointer(
+                                                    child: Container(
+                                                      width: 36,
+                                                      height: 36,
+                                                      decoration: BoxDecoration(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8),
+                                                        border: Border.all(
+                                                          color: _aeAfLocked
+                                                              ? AppColors
+                                                                  .nikonYellow
+                                                              : Colors.white70,
+                                                          width: 1.8,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              if (_isScreenOcrMode)
+                                                Positioned(
+                                                  top: 10,
+                                                  left: 10,
+                                                  right: 10,
+                                                  child: IgnorePointer(
+                                                    child: Row(
+                                                      children: [
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                            horizontal: 8,
+                                                            vertical: 4,
+                                                          ),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: Colors.black
+                                                                .withValues(
+                                                              alpha: 0.65,
+                                                            ),
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                              8,
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            _aeAfLocked
+                                                                ? 'AE/AF BLOCCATI'
+                                                                : 'AE/AF AUTO',
+                                                            style: TextStyle(
+                                                              color: _aeAfLocked
+                                                                  ? AppColors
+                                                                      .nikonYellow
+                                                                  : Colors
+                                                                      .white,
+                                                              fontSize: 10.5,
+                                                              fontFamily:
+                                                                  AppTheme
+                                                                      .fontMono,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w800,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const Spacer(),
+                                                        if (_evSupported)
+                                                          Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 4,
+                                                            ),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: Colors
+                                                                  .black
+                                                                  .withValues(
+                                                                alpha: 0.65,
+                                                              ),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                8,
+                                                              ),
+                                                            ),
+                                                            child: Text(
+                                                              'EV ${_currentEv >= 0 ? '+' : ''}${_currentEv.toStringAsFixed(1)}',
+                                                              style:
+                                                                  const TextStyle(
+                                                                color:
+                                                                    Colors.white,
+                                                                fontSize: 10.5,
+                                                                fontFamily:
+                                                                    AppTheme
+                                                                        .fontMono,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
                                         );
                                       },
                                     ),
+                                  ),
+                                ),
                     ),
                   ),
                 ),
               ),
+              if (_isScreenOcrMode)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1C1917),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: (_controller != null &&
+                                      _controller!.value.isInitialized)
+                                  ? _toggleTorch
+                                  : null,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _torchOn
+                                    ? AppColors.nikonYellow
+                                    : Colors.white,
+                                backgroundColor: _torchOn
+                                    ? AppColors.nikonYellow
+                                        .withValues(alpha: 0.16)
+                                    : null,
+                                side: BorderSide(
+                                  color: _torchOn
+                                      ? AppColors.nikonYellow
+                                      : Colors.white24,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              icon: Icon(
+                                _torchOn
+                                    ? Icons.flashlight_on_rounded
+                                    : Icons.flashlight_off_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                _torchOn ? 'Torcia ON (45°)' : 'Torcia OFF',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: (_controller != null &&
+                                      _controller!.value.isInitialized)
+                                  ? () => _setAeAfLock(!_aeAfLocked)
+                                  : null,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _aeAfLocked
+                                    ? AppColors.nikonYellow
+                                    : Colors.white,
+                                backgroundColor: _aeAfLocked
+                                    ? AppColors.nikonYellow
+                                        .withValues(alpha: 0.16)
+                                    : null,
+                                side: BorderSide(
+                                  color: _aeAfLocked
+                                      ? AppColors.nikonYellow
+                                      : Colors.white24,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              icon: Icon(
+                                _aeAfLocked
+                                    ? Icons.lock_rounded
+                                    : Icons.lock_open_rounded,
+                                size: 16,
+                              ),
+                              label: Text(
+                                _aeAfLocked ? 'AE/AF Lock ON' : 'Blocca AE/AF',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_evSupported) ...[
+                        const SizedBox(height: 4),
+                        Builder(
+                          builder: (context) {
+                            final evMin = _minEv.clamp(-2.5, 2.4).toDouble();
+                            final evMax = math
+                                .max(evMin + 0.1, _maxEv.clamp(-2.4, 2.5))
+                                .toDouble();
+                            return _CompactReticleSlider(
+                              label: 'Esposizione (EV anti-abbaglio)',
+                              valueText:
+                                  '${_currentEv >= 0 ? '+' : ''}${_currentEv.toStringAsFixed(1)} EV',
+                              value: _currentEv.clamp(evMin, evMax).toDouble(),
+                              min: evMin,
+                              max: evMax,
+                              onChanged: _updateEv,
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               if (_isCrosshairMode && _showReticleControls)
                 Container(
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -579,7 +1086,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                 child: Column(
                   children: [
                     Text(
-                      helperText,
+                      _captureStatusText ?? helperText,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Color(0xFFD6D3D1),
@@ -692,16 +1199,20 @@ class _CompactReticleSlider extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: Color(0xFFD6D3D1),
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFD6D3D1),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             Text(
               valueText,
               style: const TextStyle(

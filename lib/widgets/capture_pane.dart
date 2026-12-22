@@ -332,15 +332,19 @@ class _CapturePaneState extends State<CapturePane> {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'Verifica rapida (tocca per correggere):',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurfaceVariant,
+                      Expanded(
+                        child: Text(
+                          'Verifica rapida (tocca per correggere):',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         'Nikon C-100',
                         style: TextStyle(
@@ -524,15 +528,19 @@ class _CapturePaneState extends State<CapturePane> {
               ),
               child: Row(
                 children: [
-                  const Text(
-                    'QUOTA TERRA REL. ST1',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.stationBlue,
+                  const Expanded(
+                    child: Text(
+                      'QUOTA TERRA REL. ST1',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.stationBlue,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     widget.draftQuotaLabel,
                     style: const TextStyle(

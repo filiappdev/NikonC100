@@ -1248,6 +1248,7 @@ class SurveyViewModel extends ChangeNotifier {
   Future<void> onScreenPhotoPicked(
     String sourcePath, {
     Uint8List? bytes,
+    List<String> burstFramePaths = const [],
   }) async {
     final savedPath = await _repository.copyAndNormalizeFileToJpeg(
       sourcePath: sourcePath,
@@ -1256,6 +1257,11 @@ class SurveyViewModel extends ChangeNotifier {
       maxDimension: 1280,
     );
     if (savedPath == null) {
+      for (final extra in burstFramePaths) {
+        if (extra != sourcePath) {
+          await _repository.deleteFileIfExists(extra);
+        }
+      }
       notifyMessage('Impossibile leggere la foto selezionata.');
       return;
     }
@@ -1263,9 +1269,16 @@ class SurveyViewModel extends ChangeNotifier {
     if (oldPath != null && oldPath != savedPath) {
       await _repository.deleteFileIfExists(oldPath);
     }
+    if (burstFramePaths.isNotEmpty && sourcePath != savedPath) {
+      await _repository.deleteFileIfExists(sourcePath);
+    }
     _draft = _draft.copyWith(screenImgPath: savedPath);
     notifyListeners();
-    await _runOcrOnPath(savedPath);
+    final frames = <String>[
+      savedPath,
+      ...burstFramePaths.where((p) => p != sourcePath && p != savedPath),
+    ];
+    await _runOcrOnPath(savedPath, ocrFramePaths: frames);
   }
 
   Future<void> rerunOcr() async {
@@ -1277,13 +1290,19 @@ class SurveyViewModel extends ChangeNotifier {
     await _runOcrOnPath(path);
   }
 
-  Future<void> _runOcrOnPath(String path) async {
+  Future<void> _runOcrOnPath(
+    String path, {
+    List<String> ocrFramePaths = const [],
+  }) async {
     final runId = ++_ocrRunId;
     _isOcrRunning = true;
     notifyListeners();
+    final extraTempFrames =
+        ocrFramePaths.where((p) => p != path).toList(growable: false);
     try {
-      final reading = await _ocrProcessor.extractTotalStationReading(
-        path,
+      final framesToRead = ocrFramePaths.isNotEmpty ? ocrFramePaths : [path];
+      final reading = await _ocrProcessor.extractTotalStationReadingFromFrames(
+        framesToRead,
         _settings.distoModel,
       );
       if (runId != _ocrRunId || _draft.screenImgPath != path) return;
@@ -1313,6 +1332,9 @@ class SurveyViewModel extends ChangeNotifier {
         notifyMessage('OCR non riuscito: inserisci i valori manualmente.');
       }
     } finally {
+      for (final tempPath in extraTempFrames) {
+        await _repository.deleteFileIfExists(tempPath);
+      }
       if (runId == _ocrRunId) {
         _isOcrRunning = false;
         notifyListeners();

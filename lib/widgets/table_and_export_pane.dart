@@ -402,21 +402,26 @@ class TableAndExportPane extends StatelessWidget {
                           const SizedBox(height: 8),
                           Row(
                             children: [
-                              if (pt.screenImgPath != null &&
-                                  mediaExistsSync(pt.screenImgPath!))
-                                _ThumbChip(
-                                  path: pt.screenImgPath!,
-                                  label: 'Schermo',
+                              Expanded(
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    if (pt.screenImgPath != null &&
+                                        mediaExistsSync(pt.screenImgPath!))
+                                      _ThumbChip(
+                                        path: pt.screenImgPath!,
+                                        label: 'Schermo',
+                                      ),
+                                    if (pt.refAImgPath != null &&
+                                        mediaExistsSync(pt.refAImgPath!))
+                                      _ThumbChip(
+                                        path: pt.refAImgPath!,
+                                        label: 'Rif. A',
+                                      ),
+                                  ],
                                 ),
-                              if (pt.refAImgPath != null &&
-                                  mediaExistsSync(pt.refAImgPath!)) ...[
-                                const SizedBox(width: 8),
-                                _ThumbChip(
-                                  path: pt.refAImgPath!,
-                                  label: 'Rif. A',
-                                ),
-                              ],
-                              const Spacer(),
+                              ),
                               if (!isClosed) ...[
                                 IconButton(
                                   onPressed: () => onOpenPlanMarkerForPoint(pt),

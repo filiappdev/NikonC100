@@ -218,16 +218,22 @@ class _UserManualSheetState extends State<_UserManualSheet> {
                     title: '1. Schermo Nikon C-100 (VD / HA / HD)',
                     items: const [
                       _ManualItem(
-                        icon: Icons.camera_alt_outlined,
-                        title: 'Foto Display 16×4 e Ritaglio',
+                        icon: Icons.flashlight_on_outlined,
+                        title: 'Uso al buio: Retroilluminazione e Torcia a 45°',
                         description:
-                            'Inquadra lo schermo della stazione totale dentro il riquadro arancione: 1ª riga VD (Dislivello m), 2ª HA (Angolo G), 3ª HD (Distanza m). La 4ª riga MSR è esclusa dall\'OCR.',
+                            'Accendi la retroilluminazione sul Nikon C-100; il flash diretto è disattivato per evitare riflessi sul vetro. Se serve più luce, usa il tasto Torcia tenendo il fascio laterale a 45°.',
+                      ),
+                      _ManualItem(
+                        icon: Icons.lock_outline_rounded,
+                        title: 'Blocco AE/AF sul Display ed EV (-0.6)',
+                        description:
+                            'Tocca il display nell\'anteprima per impostare messa a fuoco ed esposizione sul ROI. L\'app riduce l\'EV per non impastare le cifre retroilluminate e blocca AE/AF tra i frame.',
                       ),
                       _ManualItem(
                         icon: Icons.document_scanner_outlined,
-                        title: 'Lettura OCR Automatica',
+                        title: '3 Frame OCR, CLAHE e Inversione Polarità',
                         description:
-                            'Dopo lo scatto i tre valori vengono compilati automaticamente. Usa il tasto di rilettura OCR per riprovare oppure correggi i numeri direttamente a mano.',
+                            'Lo scatto acquisisce fino a 3 frame in sequenza, applica equalizzazione locale CLAHE, sogliatura adattiva (invertita se i segmenti sono chiari su sfondo scuro) e voto temporale.',
                       ),
                     ],
                   ),

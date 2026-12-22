@@ -67,32 +67,75 @@ class DistoOcrProcessor {
   Future<TotalStationOcrResult> extractTotalStationReading(
     String imagePath,
     DistoModel model,
+  ) {
+    return extractTotalStationReadingFromFrames([imagePath], model);
+  }
+
+  /// Regola 4: voto temporale su 3-5 frame per scartare i glitch dei singoli fotogrammi bui.
+  Future<TotalStationOcrResult> extractTotalStationReadingFromFrames(
+    List<String> imagePaths,
+    DistoModel model,
+  ) async {
+    final validPaths =
+        imagePaths.where((p) => p.trim().isNotEmpty).take(5).toList();
+    if (validPaths.isEmpty) return const TotalStationOcrResult();
+
+    if (validPaths.length == 1) {
+      return _extractSingleFrame(validPaths.first, model);
+    }
+
+    final frameResults = <_ParsedPass>[];
+    for (final path in validPaths) {
+      final res = await _extractSingleFrameScored(path, model);
+      if (!res.reading.isEmpty) {
+        frameResults.add(res);
+      }
+    }
+
+    if (frameResults.isEmpty) return const TotalStationOcrResult();
+    if (frameResults.length == 1) return frameResults.first.reading;
+
+    return _temporalVoteReadings(frameResults);
+  }
+
+  Future<TotalStationOcrResult> _extractSingleFrame(
+    String imagePath,
+    DistoModel model,
+  ) async {
+    final res = await _extractSingleFrameScored(imagePath, model);
+    return res.reading;
+  }
+
+  Future<_ParsedPass> _extractSingleFrameScored(
+    String imagePath,
+    DistoModel model,
   ) async {
     final passes = <_ParsedPass>[];
 
     final bytes = await readMediaBytes(imagePath);
-    if (bytes == null || bytes.isEmpty) return const TotalStationOcrResult();
+    if (bytes == null || bytes.isEmpty) {
+      return const _ParsedPass(TotalStationOcrResult(), 0);
+    }
 
     final decoded = img.decodeImage(bytes);
     final oriented = decoded != null ? img.bakeOrientation(decoded) : null;
 
-    // Fast offline primary path: exact Nikon C-100 HD44780 5x7 dot-matrix reader
-    // Immune to uneven flash glare and slashed-zero ('0' vs '8') OCR errors.
+    // Fast offline primary path: CLAHE + dual-polarity Nikon C-100 HD44780 5x7 reader.
     TotalStationOcrResult? dotMatrixHit;
     if (oriented != null) {
       dotMatrixHit = _tryNikonDotMatrix(oriented);
       if (dotMatrixHit != null &&
-          dotMatrixHit.vd.isNotEmpty &&
+          dotMatrixHit.vd.contains('.') &&
           dotMatrixHit.ha.isNotEmpty &&
-          dotMatrixHit.hd.isNotEmpty) {
-        return dotMatrixHit;
+          dotMatrixHit.hd.contains('.')) {
+        return _ParsedPass(dotMatrixHit, 14.0);
       }
       if (dotMatrixHit != null && !dotMatrixHit.isEmpty) {
-        passes.add(_ParsedPass(dotMatrixHit, 8.0));
+        passes.add(_ParsedPass(dotMatrixHit, 9.0));
       }
     }
 
-    // Pass 1: Local adaptive mean binarized image with 1px dot closing
+    // Pass 1: CLAHE + local adaptive thresholding (auto-inverted if light-on-dark LCD)
     if (oriented != null) {
       final prepAdaptiveBytes = _encodeAdaptivePreprocessed(oriented);
       if (prepAdaptiveBytes != null) {
@@ -106,13 +149,12 @@ class DistoOcrProcessor {
             parsed.reading.ha.isNotEmpty &&
             parsed.reading.hd.contains('.') &&
             parsed.score >= 10) {
-          return parsed.reading;
+          return parsed;
         }
       }
     }
 
-    // Pass 2: 3-band targeted geometric ROI (VD row 1, HA row 2, HD row 3)
-    // Row 4 (MSR 1/5 BAT) is strictly excluded. White padding preserves decimal '.'.
+    // Pass 2: 3-band targeted geometric ROI with CLAHE + polarity normalization
     if (oriented != null) {
       final bands = _cropScreenBands(oriented);
       if (bands != null) {
@@ -135,10 +177,15 @@ class DistoOcrProcessor {
             : '';
 
         if (vdStr.isNotEmpty && haStr.isNotEmpty && hdStr.isNotEmpty) {
-          return TotalStationOcrResult(vd: vdStr, ha: haStr, hd: hdStr);
-        }
-
-        if (vdStr.isNotEmpty || haStr.isNotEmpty || hdStr.isNotEmpty) {
+          final complete = _ParsedPass(
+            TotalStationOcrResult(vd: vdStr, ha: haStr, hd: hdStr),
+            12.0,
+          );
+          if (vdStr.contains('.') && hdStr.contains('.')) {
+            return complete;
+          }
+          passes.add(complete);
+        } else if (vdStr.isNotEmpty || haStr.isNotEmpty || hdStr.isNotEmpty) {
           var bandScore = 0.0;
           if (vdStr.isNotEmpty) bandScore += vdStr.contains('.') ? 4.0 : 2.0;
           if (haStr.isNotEmpty) bandScore += 4.0;
@@ -153,7 +200,7 @@ class DistoOcrProcessor {
       }
     }
 
-    // Pass 3: Upscaled grayscale contrast
+    // Pass 3: Upscaled grayscale + CLAHE contrast
     if (oriented != null) {
       final prepContrastBytes = _preprocessForScreen(
         oriented,
@@ -171,7 +218,7 @@ class DistoOcrProcessor {
             parsed.reading.ha.isNotEmpty &&
             parsed.reading.hd.contains('.') &&
             parsed.score >= 10) {
-          return parsed.reading;
+          return parsed;
         }
       }
     }
@@ -184,10 +231,10 @@ class DistoOcrProcessor {
         origParsed.reading.ha.isNotEmpty &&
         origParsed.reading.hd.contains('.') &&
         origParsed.score >= 10) {
-      return origParsed.reading;
+      return origParsed;
     }
 
-    // Pass 5: Otsu binary
+    // Pass 5: CLAHE + Otsu binary with polarity auto-inversion
     if (oriented != null) {
       final prepBinaryBytes = _preprocessForScreen(
         oriented,
@@ -207,6 +254,7 @@ class DistoOcrProcessor {
     final best = passes.isNotEmpty
         ? passes.first.reading
         : const TotalStationOcrResult();
+    final bestScore = passes.isNotEmpty ? passes.first.score : 0.0;
 
     String firstNonEmpty(String Function(TotalStationOcrResult r) pick) {
       final primary = pick(best);
@@ -218,22 +266,179 @@ class DistoOcrProcessor {
       return '';
     }
 
-    return TotalStationOcrResult(
+    final merged = TotalStationOcrResult(
       vd: firstNonEmpty((r) => r.vd),
       ha: firstNonEmpty((r) => r.ha),
       hd: firstNonEmpty((r) => r.hd),
     );
+    return _ParsedPass(merged, bestScore);
   }
 
-  /// Local adaptive mean thresholding using an integral image.
-  /// Completely immune to uneven flash glare across the Nikon C-100 LCD.
-  _BinaryLcdImage _buildAdaptiveBinaryFromRegion(
+  TotalStationOcrResult _temporalVoteReadings(List<_ParsedPass> frames) {
+    String voteField(
+      String Function(TotalStationOcrResult r) pick, {
+      required bool isAngle,
+    }) {
+      final votes = <String, double>{};
+      final rawDisplay = <String, String>{};
+      final numericByKey = <String, double>{};
+
+      for (final f in frames) {
+        final val = pick(f.reading).trim();
+        if (val.isEmpty) continue;
+        final weight = math.max(1.0, f.score) +
+            (val.contains('.') ? 2.5 : 0.0) +
+            (isAngle && val.endsWith('G') ? 1.0 : 0.0);
+
+        final canonKey = isAngle
+            ? val.replaceAll(RegExp(r'\s+'), ' ').toUpperCase()
+            : (double.tryParse(val)?.toStringAsFixed(3) ?? val);
+        votes[canonKey] = (votes[canonKey] ?? 0.0) + weight;
+        if (!rawDisplay.containsKey(canonKey) ||
+            val.length > rawDisplay[canonKey]!.length) {
+          rawDisplay[canonKey] = val;
+        }
+        if (!isAngle) {
+          final parsedNum = double.tryParse(val);
+          if (parsedNum != null) numericByKey[canonKey] = parsedNum;
+        } else {
+          final parsedAng = double.tryParse(
+            val.replaceAll(RegExp(r'[^\d.\-]'), ''),
+          );
+          if (parsedAng != null && val.endsWith('G')) {
+            numericByKey[canonKey] = parsedAng;
+          }
+        }
+      }
+
+      if (votes.isEmpty) return '';
+      final ranked = votes.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+
+      // If multiple numeric values differ only slightly (e.g. dark frame 1-digit jitter),
+      // prefer the median numeric value among readings within 0.025 of the leader.
+      if (ranked.length >= 2 && numericByKey.containsKey(ranked.first.key)) {
+        final leaderVal = numericByKey[ranked.first.key]!;
+        final leaderScore = ranked.first.value;
+        final secondScore = ranked[1].value;
+        if (secondScore >= leaderScore * 0.75) {
+          final cluster = ranked
+              .where((e) =>
+                  numericByKey.containsKey(e.key) &&
+                  (numericByKey[e.key]! - leaderVal).abs() <= 0.025)
+              .toList()
+            ..sort((a, b) =>
+                numericByKey[a.key]!.compareTo(numericByKey[b.key]!));
+          if (cluster.length >= 2) {
+            return rawDisplay[cluster[cluster.length ~/ 2].key]!;
+          }
+        }
+      }
+
+      return rawDisplay[ranked.first.key]!;
+    }
+
+    return TotalStationOcrResult(
+      vd: voteField((r) => r.vd, isAngle: false),
+      ha: voteField((r) => r.ha, isAngle: true),
+      hd: voteField((r) => r.hd, isAngle: false),
+    );
+  }
+
+  /// Regola 3: CLAHE (Contrast Limited Adaptive Histogram Equalization) su griglia locale
+  /// per compensare illuminazione non uniforme o luce laterale al buio.
+  Uint8List _applyClahe(
+    Uint8List gray,
+    int width,
+    int height, {
+    int tilesX = 8,
+    int tilesY = 4,
+    double clipFactor = 2.6,
+  }) {
+    if (width < 32 || height < 24) return gray;
+    final gx = math.max(2, math.min(tilesX, width ~/ 16));
+    final gy = math.max(2, math.min(tilesY, height ~/ 12));
+
+    final luts = List<Uint8List>.generate(gx * gy, (tileIdx) {
+      final tx = tileIdx % gx;
+      final ty = tileIdx ~/ gx;
+      final x0 = (tx * width) ~/ gx;
+      final x1 = ((tx + 1) * width) ~/ gx;
+      final y0 = (ty * height) ~/ gy;
+      final y1 = ((ty + 1) * height) ~/ gy;
+
+      final hist = Int32List(256);
+      var count = 0;
+      for (var y = y0; y < y1; y++) {
+        final off = y * width;
+        for (var x = x0; x < x1; x++) {
+          hist[gray[off + x]]++;
+          count++;
+        }
+      }
+      if (count == 0) {
+        return Uint8List.fromList(List<int>.generate(256, (i) => i));
+      }
+
+      final clipLimit = math.max(1, ((clipFactor * count) / 256.0).round());
+      var excess = 0;
+      for (var b = 0; b < 256; b++) {
+        if (hist[b] > clipLimit) {
+          excess += hist[b] - clipLimit;
+          hist[b] = clipLimit;
+        }
+      }
+      final inc = excess ~/ 256;
+      final rem = excess % 256;
+      for (var b = 0; b < 256; b++) {
+        hist[b] += inc + (b < rem ? 1 : 0);
+      }
+
+      final lut = Uint8List(256);
+      var cdf = 0;
+      for (var b = 0; b < 256; b++) {
+        cdf += hist[b];
+        lut[b] = ((cdf * 255) / count).round().clamp(0, 255);
+      }
+      return lut;
+    });
+
+    final out = Uint8List(width * height);
+    final tileW = width / gx;
+    final tileH = height / gy;
+    for (var y = 0; y < height; y++) {
+      final fy = ((y + 0.5) / tileH) - 0.5;
+      final ty0 = fy.floor().clamp(0, gy - 1);
+      final ty1 = (ty0 + 1).clamp(0, gy - 1);
+      final wy = (fy - ty0).clamp(0.0, 1.0);
+      final rowOff = y * width;
+
+      for (var x = 0; x < width; x++) {
+        final fx = ((x + 0.5) / tileW) - 0.5;
+        final tx0 = fx.floor().clamp(0, gx - 1);
+        final tx1 = (tx0 + 1).clamp(0, gx - 1);
+        final wx = (fx - tx0).clamp(0.0, 1.0);
+
+        final v = gray[rowOff + x];
+        final v00 = luts[ty0 * gx + tx0][v];
+        final v10 = luts[ty0 * gx + tx1][v];
+        final v01 = luts[ty1 * gx + tx0][v];
+        final v11 = luts[ty1 * gx + tx1][v];
+
+        final top = v00 + (v10 - v00) * wx;
+        final btm = v01 + (v11 - v01) * wx;
+        out[rowOff + x] = (top + (btm - top) * wy).round().clamp(0, 255);
+      }
+    }
+    return out;
+  }
+
+  Uint8List _extractClaheGrayFromRegion(
     img.Image src,
     int rx,
     int ry,
     int rw,
     int rh, {
-    double ratio = 0.87,
     int targetW = 960,
   }) {
     final safeX = rx.clamp(0, math.max(0, src.width - 1)).toInt();
@@ -270,7 +475,104 @@ class DistoOcrProcessor {
             (0.299 * px.r + 0.587 * px.g + 0.114 * px.b).round().clamp(0, 255);
       }
     }
+    return _applyClahe(gray, width, height);
+  }
 
+  /// Local adaptive mean thresholding using CLAHE grayscale + integral image.
+  /// Supports both dark-on-light LCDs and inverted light-on-dark backlit LCDs.
+  _BinaryLcdImage _buildAdaptiveBinaryFromRegion(
+    img.Image src,
+    int rx,
+    int ry,
+    int rw,
+    int rh, {
+    double ratio = 0.87,
+    int targetW = 960,
+    bool? forceInvertPolarity,
+  }) {
+    final safeX = rx.clamp(0, math.max(0, src.width - 1)).toInt();
+    final safeY = ry.clamp(0, math.max(0, src.height - 1)).toInt();
+    final safeW = rw.clamp(1, src.width - safeX).toInt();
+    final safeH = rh.clamp(1, src.height - safeY).toInt();
+    final scale = targetW / math.max(1, safeW);
+    final width = math.max(64, (safeW * scale).round());
+    final height = math.max(32, (safeH * scale).round());
+
+    final claheGray = _extractClaheGrayFromRegion(
+      src,
+      rx,
+      ry,
+      rw,
+      rh,
+      targetW: targetW,
+    );
+
+    if (forceInvertPolarity != null) {
+      return _binarizeClaheGray(
+        claheGray,
+        width,
+        height,
+        ratio: ratio,
+        invertPolarity: forceInvertPolarity,
+      );
+    }
+
+    final normal = _binarizeClaheGray(
+      claheGray,
+      width,
+      height,
+      ratio: ratio,
+      invertPolarity: false,
+    );
+
+    // Compute mean raw luminance directly on source ROI without allocating an intermediate crop:
+    // if dark backlit background or normal ink density looks inverted (>36% black), evaluate inverted polarity.
+    var lumSum = 0;
+    var lumSamples = 0;
+    final stepX = math.max(1, safeW ~/ 48);
+    final stepY = math.max(1, safeH ~/ 24);
+    for (var y = safeY; y < safeY + safeH; y += stepY) {
+      for (var x = safeX; x < safeX + safeW; x += stepX) {
+        final px = src.getPixel(x, y);
+        lumSum += (0.299 * px.r + 0.587 * px.g + 0.114 * px.b).round();
+        lumSamples++;
+      }
+    }
+    final avgRawLum = lumSamples > 0 ? lumSum / lumSamples : 128.0;
+    var normalInk = 0;
+    for (final v in normal.bin) {
+      if (v != 0) normalInk++;
+    }
+    final normalDensity = normalInk / math.max(1, normal.bin.length);
+
+    if (avgRawLum < 92.0 || normalDensity > 0.36) {
+      final inverted = _binarizeClaheGray(
+        claheGray,
+        width,
+        height,
+        ratio: ratio,
+        invertPolarity: true,
+      );
+      var invInk = 0;
+      for (final v in inverted.bin) {
+        if (v != 0) invInk++;
+      }
+      final invDensity = invInk / math.max(1, inverted.bin.length);
+      if (invDensity >= 0.025 && invDensity <= 0.34) {
+        return inverted;
+      }
+    }
+
+    return normal;
+  }
+
+  _BinaryLcdImage _binarizeClaheGray(
+    Uint8List gray,
+    int width,
+    int height, {
+    double ratio = 0.87,
+    required bool invertPolarity,
+  }) {
     final stride = width + 1;
     final integral = Float64List(stride * (height + 1));
     for (var y = 0; y < height; y++) {
@@ -299,13 +601,19 @@ class DistoOcrProcessor {
             integral[r0 + x1 + 1] -
             integral[r1 + x0] +
             integral[r0 + x0];
-        if (gray[y * width + x] < (sum / area) * ratio) {
+        final mean = sum / area;
+        final val = gray[y * width + x];
+        // Exact symmetric inverted-polarity threshold: (255 - val) < (255 - mean) * ratio
+        final isForeground = invertPolarity
+            ? ((255.0 - val) < (255.0 - mean) * ratio)
+            : (val < mean * ratio);
+        if (isForeground) {
           raw[y * width + x] = 1;
         }
       }
     }
 
-    // Filter isolated 1px dust specks while keeping all 2x2 LCD dots intact
+    // Filter isolated 1px noise while keeping 2x2 LCD dots intact
     final bin = Uint8List(width * height);
     for (var y = 1; y < height - 1; y++) {
       for (var x = 1; x < width - 1; x++) {
@@ -551,10 +859,18 @@ class DistoOcrProcessor {
     int rx,
     int ry,
     int rw,
-    int rh,
-  ) {
+    int rh, {
+    bool? forceInvertPolarity,
+  }) {
     if (rw < 120 || rh < 50) return null;
-    final lcd = _buildAdaptiveBinaryFromRegion(src, rx, ry, rw, rh);
+    final lcd = _buildAdaptiveBinaryFromRegion(
+      src,
+      rx,
+      ry,
+      rw,
+      rh,
+      forceInvertPolarity: forceInvertPolarity,
+    );
     final rows = _findLcdRowBands(lcd);
     if (rows.length < 3) return null;
 
@@ -686,23 +1002,32 @@ class DistoOcrProcessor {
     }
 
     _DotMatrixResult? best;
-    for (final c in candidates) {
-      final res = _tryReadNikonDotMatrixRegion(src, c[0], c[1], c[2], c[3]);
-      if (res == null) continue;
+    for (final invert in const [false, true]) {
+      for (final c in candidates) {
+        final res = _tryReadNikonDotMatrixRegion(
+          src,
+          c[0],
+          c[1],
+          c[2],
+          c[3],
+          forceInvertPolarity: invert,
+        );
+        if (res == null) continue;
 
-      final complete = res.reading.vd.contains('.') &&
-          res.reading.ha.isNotEmpty &&
-          res.reading.hd.contains('.');
+        final complete = res.reading.vd.contains('.') &&
+            res.reading.ha.isNotEmpty &&
+            res.reading.hd.contains('.');
 
-      if (complete && res.matchedLabels >= 2 && res.confidence >= 0.85) {
-        return res.reading;
-      }
+        if (complete && res.matchedLabels >= 2 && res.confidence >= 0.85) {
+          return res.reading;
+        }
 
-      if (best == null ||
-          res.matchedLabels > best.matchedLabels ||
-          (res.matchedLabels == best.matchedLabels &&
-              res.confidence > best.confidence)) {
-        best = res;
+        if (best == null ||
+            res.matchedLabels > best.matchedLabels ||
+            (res.matchedLabels == best.matchedLabels &&
+                res.confidence > best.confidence)) {
+          best = res;
+        }
       }
     }
 
@@ -788,25 +1113,36 @@ class DistoOcrProcessor {
 
       processed = img.grayscale(processed);
 
-      if (!binary) {
-        final contrast = model == DistoModel.classic ? 1.45 : 1.3;
-        processed = img.adjustColor(processed, contrast: contrast);
-      } else {
-        final w = processed.width;
-        final h = processed.height;
-        final total = w * h;
-        final hist = List<int>.filled(256, 0);
-        final lumValues = List<int>.filled(total, 0);
+      // Apply CLAHE before both grayscale contrast enhancement and Otsu binarization
+      final w = processed.width;
+      final h = processed.height;
+      final total = w * h;
+      final rawGray = Uint8List(total);
+      var gIdx = 0;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          rawGray[gIdx++] = processed.getPixel(x, y).r.toInt().clamp(0, 255);
+        }
+      }
+      final claheGray = _applyClahe(rawGray, w, h);
 
-        var idx = 0;
-        var sum = 0;
+      if (!binary) {
+        gIdx = 0;
         for (var y = 0; y < h; y++) {
           for (var x = 0; x < w; x++) {
-            final lum = processed.getPixel(x, y).r.toInt().clamp(0, 255);
-            lumValues[idx++] = lum;
-            hist[lum]++;
-            sum += lum;
+            final v = claheGray[gIdx++];
+            processed.setPixelRgba(x, y, v, v, v, 255);
           }
+        }
+        final contrast = model == DistoModel.classic ? 1.25 : 1.15;
+        processed = img.adjustColor(processed, contrast: contrast);
+      } else {
+        final hist = List<int>.filled(256, 0);
+        var sum = 0;
+        for (var i = 0; i < total; i++) {
+          final lum = claheGray[i];
+          hist[lum]++;
+          sum += lum;
         }
 
         var sumB = 0;
@@ -831,15 +1167,17 @@ class DistoOcrProcessor {
         }
 
         var darkCount = 0;
-        for (final lum in lumValues) {
+        for (final lum in claheGray) {
           if (lum < threshold) darkCount++;
         }
+        // If majority of pixels are dark (light backlit segments on dark background),
+        // invert polarity so digits are always solid black on uniform white.
         final invert = darkCount > total * 0.55;
 
-        idx = 0;
+        var idx = 0;
         for (var y = 0; y < h; y++) {
           for (var x = 0; x < w; x++) {
-            final isDark = lumValues[idx++] < threshold;
+            final isDark = claheGray[idx++] < threshold;
             final black = invert ? !isDark : isDark;
             final v = black ? 0 : 255;
             processed.setPixelRgba(x, y, v, v, v, 255);
@@ -1085,8 +1423,15 @@ class DistoOcrProcessor {
     );
   }
 
+  String _filterAllowedOcrChars(String raw) {
+    return raw.replaceAll(
+      RegExp(r'''[^0-9.,+\-cCgGmMoO°º˚*'"’‘`”″“vVdDhHaAuUyY:;\s]'''),
+      '',
+    );
+  }
+
   String? _normalizeAngleValue(String raw) {
-    var cleaned = raw
+    var cleaned = _filterAllowedOcrChars(raw)
         .replaceAll(',', '.')
         .replaceAll(RegExp(r'[º˚*]'), '°')
         .replaceAll(RegExp(r'[’‘`]'), "'")
@@ -1109,7 +1454,7 @@ class DistoOcrProcessor {
     }
     cleaned = buf.toString().trim();
 
-    // Gon angle (0.0000 G to 399.9998 G), tolerant of OCR-corrupted trailing G/6/C.
+    // Gon angle (0.0000 G to 399.9999 G), tolerant of OCR-corrupted trailing G/6/C.
     final gonMatch = RegExp(
       r'(?:^|[^\d+-])(\d{1,3}\.\d{2,4})\s*(?:([gG6C])\b)?',
     ).firstMatch(cleaned);
@@ -1176,7 +1521,7 @@ class DistoOcrProcessor {
     String raw, {
     bool allowNegative = true,
   }) {
-    final cleaned = raw
+    final cleaned = _filterAllowedOcrChars(raw)
         .replaceAll(',', '.')
         .replaceAll(RegExp(r'[oO]'), '0')
         .replaceAllMapped(
@@ -1191,13 +1536,16 @@ class DistoOcrProcessor {
         .trim();
 
     // Nikon C-100: max 4 integer digits + 3 decimals (0.000..9999.999 m, signed for VD)
+    final maxAllowed = allowNegative ? 999.999 : 9999.999;
     final decMatch = RegExp(
       r'(?:^|[^\d])([+-]?\d{1,4}\.\d{1,3})(?!\d)',
     ).firstMatch(cleaned);
     if (decMatch != null) {
       final token = decMatch.group(1)!;
       final val = double.tryParse(token);
-      if (val != null && val.abs() <= 9999.999 && (allowNegative || val >= 0)) {
+      if (val != null &&
+          val.abs() <= maxAllowed &&
+          (allowNegative || val >= 0)) {
         return allowNegative
             ? token
             : token.replaceFirst(RegExp(r'^[+-]'), '');
@@ -1210,7 +1558,9 @@ class DistoOcrProcessor {
     if (intMatch != null) {
       final token = intMatch.group(1)!;
       final val = double.tryParse(token);
-      if (val != null && val.abs() <= 9999 && (allowNegative || val >= 0)) {
+      if (val != null &&
+          val.abs() <= maxAllowed &&
+          (allowNegative || val >= 0)) {
         return allowNegative
             ? token
             : token.replaceFirst(RegExp(r'^[+-]'), '');
