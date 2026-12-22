@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
@@ -6,6 +8,7 @@ import '../models/survey_models.dart';
 import '../platform/media_store.dart';
 import '../services/crosshair_renderer.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 
 enum CameraCaptureMode {
   screenOcr,
@@ -23,6 +26,7 @@ class CameraCaptureScreen extends StatefulWidget {
     required this.onPickFromGallery,
     required this.onClose,
     this.planNumber = 1,
+    this.initialCrosshairParams = const CrosshairParams(),
   });
 
   final CameraCaptureMode mode;
@@ -31,6 +35,7 @@ class CameraCaptureScreen extends StatefulWidget {
   final VoidCallback onPickFromGallery;
   final VoidCallback onClose;
   final int planNumber;
+  final CrosshairParams initialCrosshairParams;
 
   @override
   State<CameraCaptureScreen> createState() => _CameraCaptureScreenState();
@@ -40,7 +45,13 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   CameraController? _controller;
   String? _cameraError;
   bool _isTakingPhoto = false;
-  CrosshairParams _crosshairParams = const CrosshairParams();
+  late CrosshairParams _crosshairParams;
+  CrosshairParams _gestureStartParams = const CrosshairParams();
+  Offset? _lastFocalPoint;
+  int _activePointers = 0;
+  double _baseDetailsScale = 1.0;
+  double _baseDetailsRotation = 0.0;
+  bool _showReticleControls = true;
   Size _previewSize = Size.zero;
 
   bool get _isCrosshairMode =>
@@ -52,6 +63,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   @override
   void initState() {
     super.initState();
+    _crosshairParams = widget.initialCrosshairParams;
     if (_isCrosshairMode) {
       CrosshairReticleCache.ensureLoaded();
     }
@@ -101,6 +113,80 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
         yPct: ((localPos.dy / boxSize.height) * 100.0).clamp(5.0, 95.0),
       );
     });
+  }
+
+  void _handleScaleStart(ScaleStartDetails details) {
+    _gestureStartParams = _crosshairParams;
+    _lastFocalPoint = details.localFocalPoint;
+    _activePointers = details.pointerCount;
+    _baseDetailsScale = 1.0;
+    _baseDetailsRotation = 0.0;
+  }
+
+  void _handleScaleUpdate(ScaleUpdateDetails details, Size boxSize) {
+    if (boxSize.width <= 0 || boxSize.height <= 0) return;
+
+    if (details.pointerCount != _activePointers) {
+      _activePointers = details.pointerCount;
+      _lastFocalPoint = details.localFocalPoint;
+      _gestureStartParams = _crosshairParams;
+      _baseDetailsScale = details.scale > 0 ? details.scale : 1.0;
+      _baseDetailsRotation = details.rotation;
+      return;
+    }
+
+    final prev = _lastFocalPoint ?? details.localFocalPoint;
+    final delta = details.localFocalPoint - prev;
+    _lastFocalPoint = details.localFocalPoint;
+
+    final nextX = (_crosshairParams.xPct + (delta.dx / boxSize.width) * 100.0)
+        .clamp(5.0, 95.0);
+    final nextY = (_crosshairParams.yPct + (delta.dy / boxSize.height) * 100.0)
+        .clamp(5.0, 95.0);
+
+    if (details.pointerCount >= 2) {
+      final relScale =
+          _baseDetailsScale > 0 ? (details.scale / _baseDetailsScale) : 1.0;
+      final relRotDeg =
+          (details.rotation - _baseDetailsRotation) * 180.0 / math.pi;
+      final nextScale =
+          (_gestureStartParams.scale * relScale).clamp(0.5, 2.5);
+      final nextAngle =
+          (_gestureStartParams.angleDeg + relRotDeg).clamp(-45.0, 45.0);
+      setState(() {
+        _crosshairParams = _crosshairParams.copyWith(
+          xPct: nextX,
+          yPct: nextY,
+          scale: nextScale,
+          angleDeg: nextAngle,
+        );
+      });
+    } else {
+      setState(() {
+        _crosshairParams = _crosshairParams.copyWith(
+          xPct: nextX,
+          yPct: nextY,
+        );
+      });
+    }
+  }
+
+  double _resolveCrosshairPreviewAspect(BuildContext context) {
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) return 3.0 / 4.0;
+    final rawRatio = ctrl.value.aspectRatio;
+    if (kIsWeb) {
+      final ps = ctrl.value.previewSize;
+      if (ps != null && ps.width > 0 && ps.height > 0) {
+        return ps.width / ps.height;
+      }
+      return (rawRatio.isFinite && rawRatio > 0) ? rawRatio : (4.0 / 3.0);
+    }
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return (rawRatio.isFinite && rawRatio > 0)
+        ? (isLandscape ? rawRatio : (1.0 / rawRatio))
+        : (3.0 / 4.0);
   }
 
   Future<String> _cropToLcdGuide(Uint8List rawBytes) async {
@@ -190,6 +276,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
               ext: 'jpg',
               temporary: true,
             );
+      if (!mounted) return;
       widget.onCaptured(outPath, _crosshairParams);
     } catch (e) {
       if (mounted) {
@@ -211,7 +298,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     };
 
     final helperText = _isCrosshairMode
-        ? 'Tocca o trascina per spostare il mirino live, poi scatta.'
+        ? 'Trascina, pizzica o usa i cursori per regolare il reticolo, poi scatta.'
         : _isPlanMode
             ? 'Inquadra tutta la planimetria o lo schizzo in piano, poi scatta.'
             : 'Allinea le 3 righe nel riquadro: 1ª VD (m), 2ª HA (G), 3ª HD (m).';
@@ -235,14 +322,6 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           actions: [
-            if (_isCrosshairMode)
-              IconButton(
-                onPressed: () => setState(
-                  () => _crosshairParams = const CrosshairParams(),
-                ),
-                icon: const Icon(Icons.center_focus_strong),
-                tooltip: 'Centra mirino',
-              ),
             IconButton(
               onPressed: widget.onPickFromGallery,
               icon: const Icon(Icons.photo_library_outlined),
@@ -292,80 +371,292 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                             )
                           : (_controller == null || !_controller!.value.isInitialized)
                               ? const Center(child: CircularProgressIndicator())
-                              : LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final boxSize = Size(
-                                      constraints.maxWidth,
-                                      constraints.maxHeight,
-                                    );
-                                    _previewSize = boxSize;
-                                    return GestureDetector(
-                                      onTapDown: _isCrosshairMode
-                                          ? (d) => _updateCrosshair(
-                                              d.localPosition, boxSize)
-                                          : null,
-                                      onPanUpdate: _isCrosshairMode
-                                          ? (d) => _updateCrosshair(
-                                              d.localPosition, boxSize)
-                                          : null,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          CameraPreview(_controller!),
-                                          if (_isCrosshairMode)
-                                            CustomPaint(
-                                              painter: CrosshairPainter(
-                                                _crosshairParams,
+                              : _isCrosshairMode
+                                  ? Center(
+                                      child: AspectRatio(
+                                        aspectRatio:
+                                            _resolveCrosshairPreviewAspect(
+                                          context,
+                                        ),
+                                        child: LayoutBuilder(
+                                          builder: (context, constraints) {
+                                            final boxSize = Size(
+                                              constraints.maxWidth,
+                                              constraints.maxHeight,
+                                            );
+                                            _previewSize = boxSize;
+                                            final angleSign =
+                                                _crosshairParams.angleDeg >= 0
+                                                    ? '+'
+                                                    : '';
+                                            return GestureDetector(
+                                              onTapUp: (d) =>
+                                                  _updateCrosshair(
+                                                d.localPosition,
+                                                boxSize,
                                               ),
-                                            )
-                                          else if (_isPlanMode)
-                                            CustomPaint(
-                                              painter: _PlanGuidePainter(),
-                                            )
-                                          else
-                                            CustomPaint(
-                                              painter: _LcdGuidePainter(),
-                                            ),
-                                        ],
+                                              onScaleStart: _handleScaleStart,
+                                              onScaleUpdate: (d) =>
+                                                  _handleScaleUpdate(
+                                                d,
+                                                boxSize,
+                                              ),
+                                              child: Stack(
+                                                fit: StackFit.expand,
+                                                children: [
+                                                  CameraPreview(_controller!),
+                                                  CustomPaint(
+                                                    painter: CrosshairPainter(
+                                                      _crosshairParams,
+                                                    ),
+                                                  ),
+                                                  Positioned(
+                                                    top: 10,
+                                                    left: 10,
+                                                    child: IgnorePointer(
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: Colors.black
+                                                              .withValues(
+                                                            alpha: 0.62,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                          border: Border.all(
+                                                            color: AppColors
+                                                                .crosshairRed
+                                                                .withValues(
+                                                              alpha: 0.75,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        child: Text(
+                                                          'X ${_crosshairParams.xPct.toStringAsFixed(0)}% · '
+                                                          'Y ${_crosshairParams.yPct.toStringAsFixed(0)}% · '
+                                                          '${_crosshairParams.scale.toStringAsFixed(1)}x · '
+                                                          '$angleSign${_crosshairParams.angleDeg.toStringAsFixed(0)}°',
+                                                          style:
+                                                              const TextStyle(
+                                                            color: Colors.white,
+                                                            fontSize: 11,
+                                                            fontFamily: AppTheme
+                                                                .fontMono,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
                                       ),
-                                    );
-                                  },
-                                ),
+                                    )
+                                  : LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final boxSize = Size(
+                                          constraints.maxWidth,
+                                          constraints.maxHeight,
+                                        );
+                                        _previewSize = boxSize;
+                                        return Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            CameraPreview(_controller!),
+                                            if (_isPlanMode)
+                                              CustomPaint(
+                                                painter: _PlanGuidePainter(),
+                                              )
+                                            else
+                                              CustomPaint(
+                                                painter: _LcdGuidePainter(),
+                                              ),
+                                          ],
+                                        );
+                                      },
+                                    ),
                     ),
                   ),
                 ),
               ),
+              if (_isCrosshairMode && _showReticleControls)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1C1917),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _CompactReticleSlider(
+                              label: 'X',
+                              valueText:
+                                  '${_crosshairParams.xPct.toStringAsFixed(0)}%',
+                              value: _crosshairParams.xPct,
+                              min: 5,
+                              max: 95,
+                              onChanged: (v) => setState(
+                                () => _crosshairParams =
+                                    _crosshairParams.copyWith(xPct: v),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _CompactReticleSlider(
+                              label: 'Y',
+                              valueText:
+                                  '${_crosshairParams.yPct.toStringAsFixed(0)}%',
+                              value: _crosshairParams.yPct,
+                              min: 5,
+                              max: 95,
+                              onChanged: (v) => setState(
+                                () => _crosshairParams =
+                                    _crosshairParams.copyWith(yPct: v),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _CompactReticleSlider(
+                              label: 'Scala',
+                              valueText:
+                                  '${_crosshairParams.scale.toStringAsFixed(1)}x',
+                              value: _crosshairParams.scale,
+                              min: 0.5,
+                              max: 2.5,
+                              onChanged: (v) => setState(
+                                () => _crosshairParams =
+                                    _crosshairParams.copyWith(scale: v),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _CompactReticleSlider(
+                              label: 'Angolo',
+                              valueText:
+                                  '${_crosshairParams.angleDeg >= 0 ? '+' : ''}${_crosshairParams.angleDeg.toStringAsFixed(0)}°',
+                              value: _crosshairParams.angleDeg,
+                              min: -45,
+                              max: 45,
+                              onChanged: (v) => setState(
+                                () => _crosshairParams =
+                                    _crosshairParams.copyWith(angleDeg: v),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
                 child: Column(
                   children: [
                     Text(
                       helperText,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFFD6D3D1), fontSize: 12.5),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: ElevatedButton(
-                        onPressed: (_controller != null &&
-                                _controller!.value.isInitialized &&
-                                !_isTakingPhoto)
-                            ? _takePhoto
-                            : null,
-                        style: ElevatedButton.styleFrom(
-                          shape: const CircleBorder(
-                            side: BorderSide(color: Colors.white, width: 3),
-                          ),
-                          backgroundColor: AppColors.distoOrange,
-                          padding: EdgeInsets.zero,
-                        ),
-                        child: _isTakingPhoto
-                            ? const CircularProgressIndicator(color: Colors.white)
-                            : const Icon(Icons.camera_alt,
-                                color: Colors.white, size: 30),
+                      style: const TextStyle(
+                        color: Color(0xFFD6D3D1),
+                        fontSize: 12,
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_isCrosshairMode) ...[
+                          IconButton.filledTonal(
+                            onPressed: () => setState(
+                              () =>
+                                  _showReticleControls = !_showReticleControls,
+                            ),
+                            style: IconButton.styleFrom(
+                              backgroundColor: _showReticleControls
+                                  ? AppColors.distoOrange
+                                      .withValues(alpha: 0.28)
+                                  : Colors.white.withValues(alpha: 0.14),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: Icon(
+                              _showReticleControls
+                                  ? Icons.tune
+                                  : Icons.tune_outlined,
+                            ),
+                            tooltip: _showReticleControls
+                                ? 'Nascondi controlli reticolo'
+                                : 'Modifica reticolo',
+                          ),
+                          const SizedBox(width: 24),
+                        ],
+                        SizedBox(
+                          width: 72,
+                          height: 72,
+                          child: ElevatedButton(
+                            onPressed: (_controller != null &&
+                                    _controller!.value.isInitialized &&
+                                    !_isTakingPhoto)
+                                ? _takePhoto
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              shape: const CircleBorder(
+                                side: BorderSide(color: Colors.white, width: 3),
+                              ),
+                              backgroundColor: AppColors.distoOrange,
+                              padding: EdgeInsets.zero,
+                            ),
+                            child: _isTakingPhoto
+                                ? const CircularProgressIndicator(
+                                    color: Colors.white,
+                                  )
+                                : const Icon(
+                                    Icons.camera_alt,
+                                    color: Colors.white,
+                                    size: 30,
+                                  ),
+                          ),
+                        ),
+                        if (_isCrosshairMode) ...[
+                          const SizedBox(width: 24),
+                          IconButton.filledTonal(
+                            onPressed: () => setState(
+                              () => _crosshairParams = const CrosshairParams(),
+                            ),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.14),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.center_focus_strong),
+                            tooltip: 'Centra mirino',
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -374,6 +665,74 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CompactReticleSlider extends StatelessWidget {
+  const _CompactReticleSlider({
+    required this.label,
+    required this.valueText,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String valueText;
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFFD6D3D1),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              valueText,
+              style: const TextStyle(
+                color: AppColors.distoOrangeDark,
+                fontSize: 10.5,
+                fontFamily: AppTheme.fontMono,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 28,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 2.8,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+              activeTrackColor: AppColors.distoOrange,
+              thumbColor: AppColors.crosshairRed,
+              inactiveTrackColor: const Color(0xFF44403C),
+            ),
+            child: Slider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -80,9 +80,12 @@ class AccountSettingsView extends StatelessWidget {
                             child: (userPhotoUrl == null ||
                                     userPhotoUrl!.isEmpty)
                                 ? Text(
-                                    (userDisplayName ?? userEmail ?? 'U')
-                                        .trim()
-                                        .substring(0, 1)
+                                    ((userDisplayName?.trim().isNotEmpty == true
+                                                ? userDisplayName!.trim()
+                                                : (userEmail?.trim().isNotEmpty == true
+                                                    ? userEmail!.trim()
+                                                    : 'U'))
+                                            .substring(0, 1))
                                         .toUpperCase(),
                                     style: const TextStyle(
                                       color: Colors.white,

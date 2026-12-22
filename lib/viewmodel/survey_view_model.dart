@@ -43,7 +43,9 @@ class SurveyViewModel extends ChangeNotifier {
   bool _isOcrRunning = false;
   bool _isExporting = false;
   bool _isAuthBusy = false;
+  bool _isSyncingFromCloud = false;
   bool _isLocating = false;
+  int _ocrRunId = 0;
   VoiceField? _listeningField;
   CrosshairEditTarget? _crosshairTarget;
   PlanEditTarget? _planTarget;
@@ -174,6 +176,8 @@ class SurveyViewModel extends ChangeNotifier {
   }
 
   Future<void> _syncFromCloud(String uid) async {
+    if (_isSyncingFromCloud) return;
+    _isSyncingFromCloud = true;
     try {
       final cloudProjects = await _firebaseSync.loadCloudProjects(uid);
       final localProjectsById = {for (final p in _projects) p.id: p};
@@ -184,6 +188,12 @@ class SurveyViewModel extends ChangeNotifier {
         if (local != null) {
           final useLocalMeta = local.updatedAtMillis > cp.updatedAtMillis;
           final merged = cp.copyWith(
+            projectTitle: useLocalMeta ? local.projectTitle : cp.projectTitle,
+            surveyDateTime:
+                useLocalMeta ? local.surveyDateTime : cp.surveyDateTime,
+            startCoordinates:
+                useLocalMeta ? local.startCoordinates : cp.startCoordinates,
+            distoModel: useLocalMeta ? local.distoModel : cp.distoModel,
             stations: useLocalMeta ? local.stations : cp.stations,
             plan1ImgPath: local.plan1ImgPath,
             plan2ImgPath: local.plan2ImgPath,
@@ -294,6 +304,8 @@ class SurveyViewModel extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // keep local data intact if offline
+    } finally {
+      _isSyncingFromCloud = false;
     }
   }
 
@@ -843,7 +855,7 @@ class SurveyViewModel extends ChangeNotifier {
       planImgPath: planImg,
       labelText: point.toPoint.trim().isNotEmpty
           ? point.toPoint.trim()
-          : 'P${(idx + 1).toString().padLeft(2, '0')}',
+          : 'P${(idx >= 0 ? idx + 1 : 1).toString().padLeft(2, '0')}',
       subLabel: formatRelGroundQuotaLabel(relZ),
       initialParams: point.planParams,
       existingMarkers: _existingMarkersForPlan(
@@ -1266,6 +1278,7 @@ class SurveyViewModel extends ChangeNotifier {
   }
 
   Future<void> _runOcrOnPath(String path) async {
+    final runId = ++_ocrRunId;
     _isOcrRunning = true;
     notifyListeners();
     try {
@@ -1273,6 +1286,7 @@ class SurveyViewModel extends ChangeNotifier {
         path,
         _settings.distoModel,
       );
+      if (runId != _ocrRunId || _draft.screenImgPath != path) return;
       if (!reading.isEmpty) {
         final nextHa = reading.ha.isNotEmpty ? reading.ha : _draft.ha;
         final nextHd = reading.hd.isNotEmpty ? reading.hd : _draft.hd;
@@ -1295,10 +1309,14 @@ class SurveyViewModel extends ChangeNotifier {
         );
       }
     } catch (_) {
-      notifyMessage('OCR non riuscito: inserisci i valori manualmente.');
+      if (runId == _ocrRunId && _draft.screenImgPath == path) {
+        notifyMessage('OCR non riuscito: inserisci i valori manualmente.');
+      }
     } finally {
-      _isOcrRunning = false;
-      notifyListeners();
+      if (runId == _ocrRunId) {
+        _isOcrRunning = false;
+        notifyListeners();
+      }
     }
   }
 

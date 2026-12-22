@@ -24,6 +24,7 @@ import 'widgets/projects_bottom_bar.dart';
 import 'widgets/projects_manager_modal.dart';
 import 'widgets/survey_header.dart';
 import 'widgets/table_and_export_pane.dart';
+import 'widgets/user_manual_modal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -109,8 +110,9 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
     CameraCaptureMode mode,
     SurveyViewModel vm, {
     int planNumber = 1,
+    bool forceCamera = false,
   }) async {
-    if (vm.photoSource == PhotoSource.gallery) {
+    if (!forceCamera && vm.photoSource == PhotoSource.gallery) {
       await _pickFromGallery(mode, vm, planNumber: planNumber);
     } else {
       setState(
@@ -184,7 +186,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
 
     return AppBar(
       toolbarHeight: 62,
-      titleSpacing: 12,
+      titleSpacing: 10,
       title: Row(
         children: [
           ClipRRect(
@@ -239,6 +241,16 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
         IconButton(
           onPressed: () {
             HapticFeedback.selectionClick();
+            showUserManualModal(context);
+          },
+          icon: const Icon(Icons.menu_book_outlined, color: Colors.white),
+          tooltip: 'Manuale operativo',
+          padding: const EdgeInsets.all(6),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        ),
+        IconButton(
+          onPressed: () {
+            HapticFeedback.selectionClick();
             vm.toggleDarkThemeFromContext(platformBrightness);
           },
           icon: Icon(
@@ -248,6 +260,8 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
             color: Colors.white,
           ),
           tooltip: 'Cambia tema Chiaro/Scuro',
+          padding: const EdgeInsets.all(6),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
         ),
         IconButton(
           onPressed: () {
@@ -260,9 +274,11 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
             child: const Icon(Icons.folder_open_outlined, color: Colors.white),
           ),
           tooltip: 'Archivio Cantieri',
+          padding: const EdgeInsets.all(6),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
         ),
         Padding(
-          padding: const EdgeInsets.only(right: 10),
+          padding: const EdgeInsets.only(right: 8, left: 2),
           child: signedIn
               ? PopupMenuButton<String>(
                   tooltip: vm.userEmail ?? 'Account Google',
@@ -312,9 +328,12 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                         : null,
                     child: (vm.userPhotoUrl == null || vm.userPhotoUrl!.isEmpty)
                         ? Text(
-                            (vm.userDisplayName ?? vm.userEmail ?? 'U')
-                                .trim()
-                                .substring(0, 1)
+                            ((vm.userDisplayName?.trim().isNotEmpty == true
+                                        ? vm.userDisplayName!.trim()
+                                        : (vm.userEmail?.trim().isNotEmpty == true
+                                            ? vm.userEmail!.trim()
+                                            : 'U'))
+                                    .substring(0, 1))
                                 .toUpperCase(),
                             style: const TextStyle(
                               fontSize: 13,
@@ -388,10 +407,16 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
 
     if (_activeCameraCapture != null) {
       final capture = _activeCameraCapture!;
+      final initialCrosshair = switch (capture.mode) {
+        CameraCaptureMode.refACrosshair => vm.draft.refAParams,
+        CameraCaptureMode.refDaCrosshair => vm.draft.refDaParams,
+        _ => const CrosshairParams(),
+      };
       return CameraCaptureScreen(
         mode: capture.mode,
         planNumber: capture.planNumber,
         distoModel: vm.settings.distoModel,
+        initialCrosshairParams: initialCrosshair,
         onCaptured: (path, liveParams) async {
           setState(() => _activeCameraCapture = null);
           switch (capture.mode) {
@@ -463,6 +488,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
       onAddPlan: vm.addPlanSlot,
       onRemovePlanSlot: vm.removePlanSlot,
       onUnlockProject: vm.unlockCurrentProject,
+      onOpenManual: () => showUserManualModal(context),
     );
 
     final captureWidget = CapturePane(
@@ -496,7 +522,11 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
         }
       },
       onClearDraftPlanMarker: vm.clearDraftPlanMarker,
-      onPickRefAPhoto: () => _pickPhoto(CameraCaptureMode.refACrosshair, vm),
+      onPickRefAPhoto: () => _pickPhoto(
+        CameraCaptureMode.refACrosshair,
+        vm,
+        forceCamera: true,
+      ),
       onEditRefACrosshair: () => vm.openCrosshairEditorForDraft(false),
       onRemoveRefAPhoto: () => vm.removeDraftReferencePhoto(false),
       onAddPoint: vm.addPoint,

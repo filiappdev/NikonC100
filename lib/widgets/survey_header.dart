@@ -33,6 +33,7 @@ class SurveyHeader extends StatefulWidget {
     required this.onAddPlan,
     required this.onRemovePlanSlot,
     required this.onUnlockProject,
+    this.onOpenManual,
   });
 
   final String projectTitle;
@@ -64,6 +65,7 @@ class SurveyHeader extends StatefulWidget {
   final VoidCallback onAddPlan;
   final ValueChanged<int> onRemovePlanSlot;
   final VoidCallback onUnlockProject;
+  final VoidCallback? onOpenManual;
 
   @override
   State<SurveyHeader> createState() => _SurveyHeaderState();
@@ -151,11 +153,16 @@ class _SurveyHeaderState extends State<SurveyHeader> {
   Future<void> _pickDateTimeNative(BuildContext context) async {
     final parsed =
         DateTime.tryParse(widget.surveyDateTime) ?? DateTime.now();
+    final minDate = DateTime(2015);
+    final maxDate = DateTime(2050);
+    final initialDate = parsed.isBefore(minDate)
+        ? minDate
+        : (parsed.isAfter(maxDate) ? maxDate : parsed);
     final date = await showDatePicker(
       context: context,
-      initialDate: parsed,
-      firstDate: DateTime(2015),
-      lastDate: DateTime(2050),
+      initialDate: initialDate,
+      firstDate: minDate,
+      lastDate: maxDate,
     );
     if (date == null || !context.mounted) return;
     final time = await showTimePicker(
@@ -230,10 +237,35 @@ class _SurveyHeaderState extends State<SurveyHeader> {
               children: [
                 Icon(Icons.business_rounded, size: 20, color: scheme.primary),
                 const SizedBox(width: 8),
-                Text(
-                  'Cantiere e Stazioni',
-                  style: theme.textTheme.titleMedium,
+                Expanded(
+                  child: Text(
+                    'Cantiere e Stazioni',
+                    style: theme.textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+                if (widget.onOpenManual != null)
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onOpenManual!();
+                    },
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
+                    icon: const Icon(Icons.menu_book_outlined, size: 17),
+                    label: const Text(
+                      'Manuale',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 12),

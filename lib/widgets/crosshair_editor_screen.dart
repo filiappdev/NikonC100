@@ -82,14 +82,18 @@ class _CrosshairEditorScreenState extends State<CrosshairEditorScreen> {
                       icon: const Icon(Icons.arrow_back, color: Colors.white),
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      widget.target.isDa
-                          ? '5. Calibra Mirino - Punto DAL PUNTO'
-                          : '5. Calibra Mirino - PUNTO RILEVATO',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Text(
+                        widget.target.isDa
+                            ? '5. Calibra Mirino - Punto DAL PUNTO'
+                            : '5. Calibra Mirino - PUNTO RILEVATO',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -186,8 +190,8 @@ class _CrosshairEditorScreenState extends State<CrosshairEditorScreen> {
                             label: 'Scala',
                             valueText: '${_params.scale.toStringAsFixed(1)}x',
                             value: _params.scale,
-                            min: 0.6,
-                            max: 2.2,
+                            min: 0.5,
+                            max: 2.5,
                             onChanged: (v) => setState(
                               () => _params = _params.copyWith(scale: v),
                             ),

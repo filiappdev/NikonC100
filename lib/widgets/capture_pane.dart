@@ -169,9 +169,12 @@ class _CapturePaneState extends State<CapturePane> {
                   color: scheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '1. Schermo Nikon C-100 (VD / HA / HD)',
-                  style: theme.textTheme.titleMedium,
+                Expanded(
+                  child: Text(
+                    '1. Schermo Nikon C-100 (VD / HA / HD)',
+                    style: theme.textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -575,7 +578,11 @@ class _CapturePaneState extends State<CapturePane> {
                 Expanded(
                   child: Material(
                     color: activePlanParams != null
-                        ? AppColors.stationBlueSoft
+                        ? AppColors.stationBlue.withValues(
+                            alpha: theme.brightness == Brightness.dark
+                                ? 0.18
+                                : 0.10,
+                          )
                         : scheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(16),
                     child: Padding(
@@ -788,12 +795,16 @@ class _CapturePaneState extends State<CapturePane> {
                                       horizontal: 6,
                                     ),
                                   ),
-                                  icon: const Icon(
-                                    Icons.add_a_photo_outlined,
-                                    size: 15,
+                                  icon: Icon(
+                                    hasRefA
+                                        ? Icons.add_a_photo_outlined
+                                        : Icons.center_focus_weak_rounded,
+                                    size: 16,
                                   ),
                                   label: Text(
-                                    hasRefA ? 'Cambia' : 'Foto',
+                                    hasRefA ? 'Cambia' : 'Scatta',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ),

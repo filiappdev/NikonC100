@@ -94,227 +94,19 @@ class TableAndExportPane extends StatelessWidget {
   }
 
   void _openEditBottomSheet(BuildContext context, SurveyPoint pt, String code) {
-    final haCtrl = TextEditingController(text: pt.ha);
-    final hdCtrl = TextEditingController(text: pt.effectiveHd);
-    final vdCtrl = TextEditingController(text: pt.vd);
-    final fromCtrl = TextEditingController(text: pt.fromPoint);
-    final toCtrl = TextEditingController(text: pt.toPoint);
-    final prismCtrl = TextEditingController(text: pt.prismHeight);
-    final notesCtrl = TextEditingController(text: pt.notes);
-
-    var editPlanIndex = normalizePlanIndex(
-      pt.planIndex,
-      planImgPaths.isEmpty ? kDefaultPlanCount : planImgPaths.length,
-    );
-
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final planCount =
-                planImgPaths.isEmpty ? kDefaultPlanCount : planImgPaths.length;
-            final hasSelectedPlanImg = (editPlanIndex - 1 < planImgPaths.length) &&
-                planImgPaths[editPlanIndex - 1] != null &&
-                planImgPaths[editPlanIndex - 1]!.isNotEmpty;
-
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                4,
-                18,
-                MediaQuery.viewInsetsOf(ctx).bottom + 20,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Modifica Punto $code',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: vdCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                              signed: true,
-                            ),
-                            style: const TextStyle(fontFamily: AppTheme.fontMono),
-                            decoration: const InputDecoration(labelText: 'VD (m)'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: haCtrl,
-                            style: const TextStyle(fontFamily: AppTheme.fontMono),
-                            decoration: const InputDecoration(labelText: 'HA (G)'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: hdCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                              signed: true,
-                            ),
-                            style: const TextStyle(fontFamily: AppTheme.fontMono),
-                            decoration: const InputDecoration(labelText: 'HD (m)'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: fromCtrl,
-                            decoration: const InputDecoration(
-                              labelText: '2. Misura da punto',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: toCtrl,
-                            decoration: const InputDecoration(
-                              labelText: '3. PUNTO RILEVATO',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: prismCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      style: const TextStyle(fontFamily: AppTheme.fontMono),
-                      decoration: const InputDecoration(
-                        labelText: 'Altezza Prisma (m)',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: notesCtrl,
-                      maxLines: 2,
-                      decoration: const InputDecoration(labelText: '4. Note'),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Planimetria',
-                      style: Theme.of(ctx).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        for (var p = 1; p <= planCount; p++)
-                          ChoiceChip(
-                            label: Text(
-                              'Plan $p',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: editPlanIndex == p ? Colors.white : null,
-                              ),
-                            ),
-                            selected: editPlanIndex == p,
-                            showCheckmark: false,
-                            selectedColor: AppColors.stationBlue,
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) =>
-                                setSheetState(() => editPlanIndex = p),
-                          ),
-                        if (hasSelectedPlanImg)
-                          FilledButton.tonalIcon(
-                            onPressed: () {
-                              final updated = pt.copyWith(
-                                ha: haCtrl.text.trim(),
-                                hd: hdCtrl.text.trim(),
-                                measure: hdCtrl.text.trim(),
-                                vd: vdCtrl.text.trim(),
-                                fromPoint: fromCtrl.text.trim(),
-                                toPoint: toCtrl.text.trim(),
-                                prismHeight: prismCtrl.text.trim(),
-                                notes: notesCtrl.text.trim(),
-                                planIndex: editPlanIndex,
-                              );
-                              onUpdatePoint(updated);
-                              Navigator.of(ctx).pop();
-                              onOpenPlanMarkerForPoint(updated);
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor:
-                                  AppColors.stationBlue.withValues(alpha: 0.14),
-                              foregroundColor: AppColors.stationBlue,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            icon: const Icon(Icons.my_location_rounded, size: 16),
-                            label: const Text('Posiziona'),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          final updated = pt.copyWith(
-                            ha: haCtrl.text.trim(),
-                            hd: hdCtrl.text.trim(),
-                            measure: hdCtrl.text.trim(),
-                            vd: vdCtrl.text.trim(),
-                            fromPoint: fromCtrl.text.trim(),
-                            toPoint: toCtrl.text.trim(),
-                            prismHeight: prismCtrl.text.trim(),
-                            notes: notesCtrl.text.trim(),
-                            planIndex: editPlanIndex,
-                          );
-                          onUpdatePoint(updated);
-                          Navigator.of(ctx).pop();
-                        },
-                        icon: const Icon(Icons.save_outlined),
-                        label: const Text(
-                          'Salva modifiche',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(() {
-      haCtrl.dispose();
-      hdCtrl.dispose();
-      vdCtrl.dispose();
-      fromCtrl.dispose();
-      toCtrl.dispose();
-      prismCtrl.dispose();
-      notesCtrl.dispose();
-    });
+      builder: (_) => _EditPointSheet(
+        point: pt,
+        code: code,
+        planImgPaths: planImgPaths,
+        onUpdatePoint: onUpdatePoint,
+        onOpenPlanMarkerForPoint: onOpenPlanMarkerForPoint,
+      ),
+    );
   }
 
   List<PlanExistingMarker> _markersForPlan(int planIdx) {
@@ -477,7 +269,10 @@ class TableAndExportPane extends StatelessWidget {
                     imagePath: planImgPaths[i]!,
                     markers: _markersForPlan(i + 1),
                   ),
-                  if (i < planImgPaths.length - 1) const SizedBox(height: 10),
+                  if (planImgPaths
+                      .skip(i + 1)
+                      .any((p) => p != null && mediaExistsSync(p)))
+                    const SizedBox(height: 10),
                 ],
             ],
             const Divider(height: 28),
@@ -567,7 +362,10 @@ class TableAndExportPane extends StatelessWidget {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.stationBlueSoft,
+                                  color: theme.brightness == Brightness.dark
+                                      ? AppColors.stationBlue
+                                          .withValues(alpha: 0.22)
+                                      : AppColors.stationBlueSoft,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -855,6 +653,257 @@ class _AnnotatedPlanPreviewCardState extends State<_AnnotatedPlanPreviewCard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _EditPointSheet extends StatefulWidget {
+  const _EditPointSheet({
+    required this.point,
+    required this.code,
+    required this.planImgPaths,
+    required this.onUpdatePoint,
+    required this.onOpenPlanMarkerForPoint,
+  });
+
+  final SurveyPoint point;
+  final String code;
+  final List<String?> planImgPaths;
+  final ValueChanged<SurveyPoint> onUpdatePoint;
+  final ValueChanged<SurveyPoint> onOpenPlanMarkerForPoint;
+
+  @override
+  State<_EditPointSheet> createState() => _EditPointSheetState();
+}
+
+class _EditPointSheetState extends State<_EditPointSheet> {
+  late final TextEditingController _haCtrl;
+  late final TextEditingController _hdCtrl;
+  late final TextEditingController _vdCtrl;
+  late final TextEditingController _fromCtrl;
+  late final TextEditingController _toCtrl;
+  late final TextEditingController _prismCtrl;
+  late final TextEditingController _notesCtrl;
+  late int _editPlanIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    final pt = widget.point;
+    _haCtrl = TextEditingController(text: pt.ha);
+    _hdCtrl = TextEditingController(text: pt.effectiveHd);
+    _vdCtrl = TextEditingController(text: pt.vd);
+    _fromCtrl = TextEditingController(text: pt.fromPoint);
+    _toCtrl = TextEditingController(text: pt.toPoint);
+    _prismCtrl = TextEditingController(text: pt.prismHeight);
+    _notesCtrl = TextEditingController(text: pt.notes);
+    _editPlanIndex = normalizePlanIndex(
+      pt.planIndex,
+      widget.planImgPaths.isEmpty
+          ? kDefaultPlanCount
+          : widget.planImgPaths.length,
+    );
+  }
+
+  @override
+  void dispose() {
+    _haCtrl.dispose();
+    _hdCtrl.dispose();
+    _vdCtrl.dispose();
+    _fromCtrl.dispose();
+    _toCtrl.dispose();
+    _prismCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  SurveyPoint _buildUpdatedPoint() {
+    final pt = widget.point;
+    final planChanged = _editPlanIndex != pt.planIndex;
+    return pt.copyWith(
+      ha: _haCtrl.text.trim(),
+      hd: _hdCtrl.text.trim(),
+      measure: _hdCtrl.text.trim(),
+      vd: _vdCtrl.text.trim(),
+      fromPoint: _fromCtrl.text.trim(),
+      toPoint: _toCtrl.text.trim(),
+      prismHeight: _prismCtrl.text.trim(),
+      notes: _notesCtrl.text.trim(),
+      planIndex: _editPlanIndex,
+      clearPlanParams: planChanged,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final planCount = widget.planImgPaths.isEmpty
+        ? kDefaultPlanCount
+        : widget.planImgPaths.length;
+    final hasSelectedPlanImg =
+        (_editPlanIndex - 1 < widget.planImgPaths.length) &&
+            widget.planImgPaths[_editPlanIndex - 1] != null &&
+            widget.planImgPaths[_editPlanIndex - 1]!.isNotEmpty;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        18,
+        4,
+        18,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Modifica Punto ${widget.code}',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _vdCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    style: const TextStyle(fontFamily: AppTheme.fontMono),
+                    decoration: const InputDecoration(labelText: 'VD (m)'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _haCtrl,
+                    style: const TextStyle(fontFamily: AppTheme.fontMono),
+                    decoration: const InputDecoration(labelText: 'HA (G)'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _hdCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    style: const TextStyle(fontFamily: AppTheme.fontMono),
+                    decoration: const InputDecoration(labelText: 'HD (m)'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _fromCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '2. Misura da punto',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _toCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '3. PUNTO RILEVATO',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _prismCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              style: const TextStyle(fontFamily: AppTheme.fontMono),
+              decoration: const InputDecoration(
+                labelText: 'Altezza Prisma (m)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _notesCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: '4. Note'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Planimetria',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (var p = 1; p <= planCount; p++)
+                  ChoiceChip(
+                    label: Text(
+                      'Plan $p',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _editPlanIndex == p ? Colors.white : null,
+                      ),
+                    ),
+                    selected: _editPlanIndex == p,
+                    showCheckmark: false,
+                    selectedColor: AppColors.stationBlue,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _editPlanIndex = p),
+                  ),
+                if (hasSelectedPlanImg)
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      final updated = _buildUpdatedPoint();
+                      widget.onUpdatePoint(updated);
+                      Navigator.of(context).pop();
+                      widget.onOpenPlanMarkerForPoint(updated);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor:
+                          AppColors.stationBlue.withValues(alpha: 0.14),
+                      foregroundColor: AppColors.stationBlue,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.my_location_rounded, size: 16),
+                    label: const Text('Posiziona'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () {
+                  final updated = _buildUpdatedPoint();
+                  widget.onUpdatePoint(updated);
+                  Navigator.of(context).pop();
+                },
+                icon: const Icon(Icons.save_outlined),
+                label: const Text(
+                  'Salva modifiche',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

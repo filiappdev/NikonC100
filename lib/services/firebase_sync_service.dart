@@ -103,17 +103,6 @@ class FirebaseSyncService {
           : FirebaseFirestore.instanceFor(app: app);
       _auth = FirebaseAuth.instanceFor(app: app);
       _initialized = true;
-
-      try {
-        await _db!
-            .collection('test')
-            .doc('connection')
-            .get(const GetOptions(source: Source.server));
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Firestore connection check: $e');
-        }
-      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Firebase initialization skipped: $e');
@@ -250,11 +239,10 @@ class FirebaseSyncService {
     final snap = await _db!
         .collection('users/$uid/projects')
         .where('ownerId', isEqualTo: uid)
-        .orderBy('updatedAtMillis', descending: true)
         .limit(100)
         .get();
 
-    return snap.docs.map((doc) {
+    final list = snap.docs.map((doc) {
       final d = doc.data();
       final now = DateTime.now().millisecondsSinceEpoch;
       final projId = (d['projectId'] as String?)?.trim().isNotEmpty == true
@@ -279,6 +267,8 @@ class FirebaseSyncService {
         updatedAtMillis: (d['updatedAtMillis'] as num?)?.toInt() ?? now,
       );
     }).toList();
+    list.sort((a, b) => b.updatedAtMillis.compareTo(a.updatedAtMillis));
+    return list;
   }
 
   Future<void> saveOrUpdateCloudProject(
@@ -333,11 +323,10 @@ class FirebaseSyncService {
     final snap = await _db!
         .collection('users/$uid/surveyPoints')
         .where('ownerId', isEqualTo: uid)
-        .orderBy('timestampMillis', descending: false)
         .limit(400)
         .get();
 
-    return snap.docs.map((doc) {
+    final list = snap.docs.map((doc) {
       final d = doc.data();
       final planMap = d['planParams'] as Map<String, dynamic>?;
       final rawPlanIndex = (d['planIndex'] as num?)?.toInt() ?? 1;
@@ -368,6 +357,11 @@ class FirebaseSyncService {
         ),
       );
     }).toList();
+    list.sort((a, b) {
+      final byTime = a.timestampMillis.compareTo(b.timestampMillis);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    });
+    return list;
   }
 
   Future<void> saveCloudPoint(String uid, SurveyPoint point) async {

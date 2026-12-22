@@ -350,7 +350,10 @@ SurveyGeometryResult computeSurveyGeometry(
         matchedPrevPoint?.z ??
         (computedStations.isNotEmpty ? computedStations.first.z : 0.0);
 
-    final hi = matchedStation?.height ?? 0.0;
+    final hi = matchedStation?.height ??
+        (matchedPrevPoint == null && computedStations.isNotEmpty
+            ? computedStations.first.height
+            : 0.0);
     final hp = parseMetricNumber(pt.prismHeight) ?? 0.0;
     final hd = parseMetricNumber(pt.effectiveHd);
     final haDeg = parseHorizontalAngleDeg(pt.ha);
