@@ -4,7 +4,7 @@ import '../models/survey_models.dart';
 class ComputedStationPose {
   ComputedStationPose({
     required this.index,
-    required this.label,
+    this.label = '',
     required this.height,
     required this.x,
     required this.y,
@@ -26,7 +26,7 @@ class ComputedPointPose {
     required this.point,
     required this.index,
     required this.code,
-    required this.label,
+    this.label = '',
     required this.x,
     required this.y,
     required this.z,

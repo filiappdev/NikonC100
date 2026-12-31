@@ -89,7 +89,7 @@ class CrosshairReticleCache {
 class PlanCompositeMarker {
   const PlanCompositeMarker({
     required this.params,
-    required this.label,
+    this.label = '',
     this.subLabel = '',
     this.color = PlanMarkerColor.blue,
     this.kind,

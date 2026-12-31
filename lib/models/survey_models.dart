@@ -619,7 +619,7 @@ class PlanExistingMarker {
   const PlanExistingMarker({
     required this.id,
     required this.code,
-    required this.label,
+    this.label = '',
     required this.params,
     this.subLabel = '',
     this.color = PlanMarkerColor.blue,

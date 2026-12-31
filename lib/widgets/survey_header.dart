@@ -611,7 +611,7 @@ class _StationRow extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       visualDensity: VisualDensity.compact,
                     ),
-                    icon: Icon(
+                    icon: const Icon(
                       Icons.change_history_rounded,
                       size: 16,
                       color: AppColors.crosshairRed,
