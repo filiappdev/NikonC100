@@ -458,10 +458,10 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
           // Mirror _LcdGuidePainter's exact 16:7.5 centered rectangle
           const targetRatio = 16.0 / 7.5;
-          var boxW = vw * 0.88;
+          var boxW = vw * 0.84;
           var boxH = boxW / targetRatio;
-          if (boxH > vh * 0.65) {
-            boxH = vh * 0.65;
+          if (boxH > vh * 0.56) {
+            boxH = vh * 0.56;
             boxW = boxH * targetRatio;
           }
           final left = (vw - boxW) / 2.0;
@@ -614,9 +614,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   @override
   Widget build(BuildContext context) {
     final titleText = switch (widget.mode) {
-      CameraCaptureMode.screenOcr => '1. Schermo Nikon C-100 (VD / HA / HD)',
+      CameraCaptureMode.screenOcr => 'Schermo Nikon C-100 (VD / HA / HD)',
       CameraCaptureMode.refDaCrosshair => 'Collima Rif. punto DAL PUNTO',
-      CameraCaptureMode.refACrosshair => '5. Collima Rif. PUNTO RILEVATO',
+      CameraCaptureMode.refACrosshair => 'Collima Foto punto al reticolo',
       CameraCaptureMode.plan => 'Carica Planimetria ${widget.planNumber}',
     };
 
@@ -1498,102 +1498,310 @@ class _CompactReticleSlider extends StatelessWidget {
 class _LcdGuidePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Nikon C-100 16x4 display guide (16:7.5 aspect ratio)
+    // Nikon C-100 16x4 display guide (16:7.5 aspect ratio, synced with OCR crop)
     const targetRatio = 16.0 / 7.5;
-    var boxW = size.width * 0.88;
+    var boxW = size.width * 0.84;
     var boxH = boxW / targetRatio;
-    if (boxH > size.height * 0.65) {
-      boxH = size.height * 0.65;
+    if (boxH > size.height * 0.56) {
+      boxH = size.height * 0.56;
       boxW = boxH * targetRatio;
     }
     final left = (size.width - boxW) / 2;
     final top = (size.height - boxH) / 2;
+    final right = left + boxW;
+    final bottom = top + boxH;
     final lcdRect = Rect.fromLTWH(left, top, boxW, boxH);
 
+    // Outer frame margin where brackets & tick rulers live
+    final framePadX = math.min(20.0, left * 0.72);
+    final framePadY = math.min(24.0, top * 0.65);
+    final outerLeft = left - framePadX;
+    final outerTop = top - framePadY;
+    final outerRight = right + framePadX;
+    final outerBottom = bottom + framePadY;
+
     // Darkened vignette outside LCD frame
-    final dimPaint = Paint()..color = Colors.black.withValues(alpha: 0.45);
+    final dimPaint = Paint()..color = Colors.black.withValues(alpha: 0.58);
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, top), dimPaint);
     canvas.drawRect(
-      Rect.fromLTWH(0, top + boxH, size.width, size.height - (top + boxH)),
+      Rect.fromLTWH(0, bottom, size.width, size.height - bottom),
       dimPaint,
     );
     canvas.drawRect(Rect.fromLTWH(0, top, left, boxH), dimPaint);
     canvas.drawRect(
-      Rect.fromLTWH(left + boxW, top, size.width - (left + boxW), boxH),
+      Rect.fromLTWH(right, top, size.width - right, boxH),
       dimPaint,
     );
 
-    // Inner LCD background fill
-    final bgFill = Paint()
-      ..color = const Color(0xFFC7C5B5).withValues(alpha: 0.32)
-      ..style = PaintingStyle.fill;
+    // Subtle LCD glass tint & hairline alignment grid inside lcdRect
+    final lcdFramePaint = Paint()
+      ..color = AppColors.distoOrange.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(lcdRect, const Radius.circular(10)),
-      bgFill,
+      RRect.fromRectAndRadius(lcdRect, const Radius.circular(8)),
+      lcdFramePaint,
     );
 
-    // Subtle grid lines inside LCD screen (matching esempio_griglia.jpg)
     final gridPaint = Paint()
-      ..color = AppColors.distoOrange.withValues(alpha: 0.28)
-      ..strokeWidth = 1.0;
-    const cols = 5;
+      ..color = AppColors.distoOrange.withValues(alpha: 0.22)
+      ..strokeWidth = 0.9;
     const rows = 4;
-    for (var c = 1; c < cols; c++) {
-      final gx = left + (boxW * c / cols);
-      canvas.drawLine(Offset(gx, top + 4), Offset(gx, top + boxH - 4), gridPaint);
-    }
     for (var r = 1; r < rows; r++) {
       final gy = top + (boxH * r / rows);
-      canvas.drawLine(Offset(left + 4, gy), Offset(left + boxW - 4, gy), gridPaint);
+      canvas.drawLine(Offset(left + 4, gy), Offset(right - 4, gy), gridPaint);
+    }
+    const cols = 3;
+    for (var c = 1; c < cols; c++) {
+      final gx = left + (boxW * c / cols);
+      canvas.drawLine(Offset(gx, top + 4), Offset(gx, bottom - 4), gridPaint);
     }
 
-    // Outer orange frame
-    final framePaint = Paint()
-      ..color = AppColors.distoOrange
+    // Thick rounded orange L-shaped corner brackets
+    const orange = AppColors.distoOrange;
+    final bracketLen = math.min(28.0, math.min(boxW, boxH) * 0.26);
+    final bracketPaint = Paint()
+      ..color = orange
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(lcdRect, const Radius.circular(10)),
-      framePaint,
+      ..strokeWidth = 5.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    const br = 8.0;
+
+    // Top-left bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(outerLeft, outerTop + bracketLen)
+        ..lineTo(outerLeft, outerTop + br)
+        ..quadraticBezierTo(outerLeft, outerTop, outerLeft + br, outerTop)
+        ..lineTo(outerLeft + bracketLen, outerTop),
+      bracketPaint,
+    );
+    // Top-right bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(outerRight - bracketLen, outerTop)
+        ..lineTo(outerRight - br, outerTop)
+        ..quadraticBezierTo(outerRight, outerTop, outerRight, outerTop + br)
+        ..lineTo(outerRight, outerTop + bracketLen),
+      bracketPaint,
+    );
+    // Bottom-left bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(outerLeft, outerBottom - bracketLen)
+        ..lineTo(outerLeft, outerBottom - br)
+        ..quadraticBezierTo(
+          outerLeft,
+          outerBottom,
+          outerLeft + br,
+          outerBottom,
+        )
+        ..lineTo(outerLeft + bracketLen, outerBottom),
+      bracketPaint,
+    );
+    // Bottom-right bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(outerRight - bracketLen, outerBottom)
+        ..lineTo(outerRight - br, outerBottom)
+        ..quadraticBezierTo(
+          outerRight,
+          outerBottom,
+          outerRight,
+          outerBottom - br,
+        )
+        ..lineTo(outerRight, outerBottom - bracketLen),
+      bracketPaint,
     );
 
-    // Subtle bright corner accents for quick framing
-    final cornerLen = math.min(20.0, math.min(boxW, boxH) * 0.16);
-    final cornerPaint = Paint()
-      ..color = AppColors.nikonYellow
+    // Fine orange ruler tick paint
+    final tickPaint = Paint()
+      ..color = orange
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.butt;
+
+    final cx = size.width / 2;
+    final cy = top + boxH / 2;
+
+    // --- TOP RULER: [tick scale] [SCAN] [camera icon] [tick scale] ---
+    final topRulerY = outerTop + 10;
+    const topTickCount = 12;
+
+    // [SCAN] badge text on top edge (laid out first to avoid overlapping camera icon)
+    final scanTp = TextPainter(
+      text: const TextSpan(
+        text: '[SCAN',
+        style: TextStyle(
+          color: orange,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.4,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final scanLeft = cx - 15 - scanTp.width;
+    scanTp.paint(canvas, Offset(scanLeft, topRulerY - scanTp.height / 2 + 1));
+
+    final topSegStartL = outerLeft + bracketLen + 8;
+    final topSegEndL = scanLeft - 8;
+    if (topSegEndL > topSegStartL + 16) {
+      for (var i = 0; i <= topTickCount; i++) {
+        final tx = topSegStartL + (topSegEndL - topSegStartL) * i / topTickCount;
+        final len = (i == 0 || i == topTickCount || i == topTickCount ~/ 2)
+            ? 8.5
+            : (i % 3 == 0 ? 6.5 : 4.2);
+        canvas.drawLine(
+          Offset(tx, topRulerY - 3),
+          Offset(tx, topRulerY - 3 + len),
+          tickPaint,
+        );
+      }
+    }
+    final topSegStartR = cx + 18;
+    final topSegEndR = outerRight - bracketLen - 8;
+    if (topSegEndR > topSegStartR + 16) {
+      for (var i = 0; i <= topTickCount; i++) {
+        final tx = topSegStartR + (topSegEndR - topSegStartR) * i / topTickCount;
+        final len = (i == 0 || i == topTickCount || i == topTickCount ~/ 2)
+            ? 8.5
+            : (i % 3 == 0 ? 6.5 : 4.2);
+        canvas.drawLine(
+          Offset(tx, topRulerY - 3),
+          Offset(tx, topRulerY - 3 + len),
+          tickPaint,
+        );
+      }
+    }
+
+    // Tiny framed camera icon in top center
+    final camCenter = Offset(cx, topRulerY + 1);
+    final camBox = Rect.fromCenter(center: camCenter, width: 22, height: 18);
+    final camCornerPaint = Paint()
+      ..color = orange
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
       ..strokeCap = StrokeCap.round;
+    const cb = 4.5;
+    canvas.drawLine(camBox.topLeft, camBox.topLeft + const Offset(cb, 0), camCornerPaint);
+    canvas.drawLine(camBox.topLeft, camBox.topLeft + const Offset(0, cb), camCornerPaint);
+    canvas.drawLine(camBox.topRight, camBox.topRight + const Offset(-cb, 0), camCornerPaint);
+    canvas.drawLine(camBox.topRight, camBox.topRight + const Offset(0, cb), camCornerPaint);
+    canvas.drawLine(camBox.bottomLeft, camBox.bottomLeft + const Offset(cb, 0), camCornerPaint);
+    canvas.drawLine(camBox.bottomLeft, camBox.bottomLeft + const Offset(0, -cb), camCornerPaint);
+    canvas.drawLine(camBox.bottomRight, camBox.bottomRight + const Offset(-cb, 0), camCornerPaint);
+    canvas.drawLine(camBox.bottomRight, camBox.bottomRight + const Offset(0, -cb), camCornerPaint);
 
-    final right = left + boxW;
-    final bottom = top + boxH;
-    // Top-left
-    canvas.drawLine(Offset(left, top + cornerLen), Offset(left, top), cornerPaint);
-    canvas.drawLine(Offset(left, top), Offset(left + cornerLen, top), cornerPaint);
-    // Top-right
-    canvas.drawLine(Offset(right - cornerLen, top), Offset(right, top), cornerPaint);
-    canvas.drawLine(Offset(right, top), Offset(right, top + cornerLen), cornerPaint);
-    // Bottom-left
-    canvas.drawLine(Offset(left, bottom - cornerLen), Offset(left, bottom), cornerPaint);
-    canvas.drawLine(Offset(left, bottom), Offset(left + cornerLen, bottom), cornerPaint);
-    // Bottom-right
-    canvas.drawLine(Offset(right - cornerLen, bottom), Offset(right, bottom), cornerPaint);
-    canvas.drawLine(Offset(right, bottom), Offset(right, bottom - cornerLen), cornerPaint);
+    final camFill = Paint()..color = orange;
+    final bodyRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: camCenter + const Offset(0, 1), width: 12, height: 8.5),
+      const Radius.circular(1.8),
+    );
+    canvas.drawRRect(bodyRect, camFill);
+    canvas.drawRect(
+      Rect.fromCenter(center: camCenter + const Offset(0, -3.5), width: 5, height: 2.2),
+      camFill,
+    );
+    canvas.drawCircle(
+      camCenter + const Offset(0, 1),
+      2.4,
+      Paint()..color = Colors.black.withValues(alpha: 0.75),
+    );
 
-    // Single non-overlapping prompt placed above the LCD box
-    if (top > 24) {
+    // --- LEFT & RIGHT VERTICAL RULER TICKS ---
+    const sideTickCount = 14;
+    final sideTop = outerTop + bracketLen + 8;
+    final sideBottom = outerBottom - bracketLen - 8;
+    if (sideBottom > sideTop + 20) {
+      final leftBaseX = outerLeft + 7;
+      final rightBaseX = outerRight - 7;
+      canvas.drawLine(Offset(leftBaseX, sideTop), Offset(leftBaseX, sideBottom), tickPaint);
+      canvas.drawLine(Offset(rightBaseX, sideTop), Offset(rightBaseX, sideBottom), tickPaint);
+      for (var i = 0; i <= sideTickCount; i++) {
+        final ty = sideTop + (sideBottom - sideTop) * i / sideTickCount;
+        final isCenter = i == sideTickCount ~/ 2;
+        final isMajor = i == 0 || i == sideTickCount || i % 4 == 0;
+        final len = isCenter ? 8.0 : (isMajor ? 6.0 : 3.5);
+        canvas.drawLine(Offset(leftBaseX, ty), Offset(leftBaseX - len, ty), tickPaint);
+        canvas.drawLine(Offset(rightBaseX, ty), Offset(rightBaseX + len, ty), tickPaint);
+      }
+    }
+
+    // --- BOTTOM RULER + CENTER ALIGNMENT BAR ---
+    final botBaseY = outerBottom - 7;
+    const botTickCount = 12;
+    final botSegStartL = outerLeft + bracketLen + 8;
+    final botSegEndL = cx - 32;
+    if (botSegEndL > botSegStartL + 16) {
+      canvas.drawLine(Offset(botSegStartL, botBaseY), Offset(botSegEndL, botBaseY), tickPaint);
+      for (var i = 0; i <= botTickCount; i++) {
+        final tx = botSegStartL + (botSegEndL - botSegStartL) * i / botTickCount;
+        final len = (i == 0 || i == botTickCount || i == botTickCount ~/ 2)
+            ? 7.5
+            : (i % 3 == 0 ? 5.5 : 3.2);
+        canvas.drawLine(Offset(tx, botBaseY), Offset(tx, botBaseY - len), tickPaint);
+      }
+    }
+    final botSegStartR = cx + 32;
+    final botSegEndR = outerRight - bracketLen - 8;
+    if (botSegEndR > botSegStartR + 16) {
+      canvas.drawLine(Offset(botSegStartR, botBaseY), Offset(botSegEndR, botBaseY), tickPaint);
+      for (var i = 0; i <= botTickCount; i++) {
+        final tx = botSegStartR + (botSegEndR - botSegStartR) * i / botTickCount;
+        final len = (i == 0 || i == botTickCount || i == botTickCount ~/ 2)
+            ? 7.5
+            : (i % 3 == 0 ? 5.5 : 3.2);
+        canvas.drawLine(Offset(tx, botBaseY), Offset(tx, botBaseY - len), tickPaint);
+      }
+    }
+
+    // Bold center orange bar + vertical crosshair tick
+    final barPaint = Paint()
+      ..color = orange
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(cx - 24, botBaseY - 1), Offset(cx + 24, botBaseY - 1), barPaint);
+    canvas.drawLine(
+      Offset(cx, botBaseY - 8),
+      Offset(cx, botBaseY + 6),
+      Paint()
+        ..color = orange
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Faint center crosshair hint at middle of LCD
+    canvas.drawLine(
+      Offset(cx - 7, cy),
+      Offset(cx + 7, cy),
+      Paint()..color = orange.withValues(alpha: 0.35)..strokeWidth = 1.0,
+    );
+    canvas.drawLine(
+      Offset(cx, cy - 7),
+      Offset(cx, cy + 7),
+      Paint()..color = orange.withValues(alpha: 0.35)..strokeWidth = 1.0,
+    );
+
+    // Single non-overlapping prompt placed above the outer reticle frame
+    if (outerTop > 22) {
       final tp = TextPainter(
         text: const TextSpan(
-          text: 'Inquadra il display (VD · HA · HD) con griglia',
+          text: 'Allinea lo schermo LCD (VD · HA · HD) nel reticolo',
           style: TextStyle(
             color: AppColors.nikonYellow,
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: boxW);
-      tp.paint(canvas, Offset(left + (boxW - tp.width) / 2, top - tp.height - 6));
+      tp.paint(
+        canvas,
+        Offset(cx - tp.width / 2, outerTop - tp.height - 6),
+      );
     }
   }
 

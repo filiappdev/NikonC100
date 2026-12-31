@@ -85,8 +85,8 @@ class _CrosshairEditorScreenState extends State<CrosshairEditorScreen> {
                     Expanded(
                       child: Text(
                         widget.target.isDa
-                            ? '5. Calibra Mirino - Punto DAL PUNTO'
-                            : '5. Calibra Mirino - PUNTO RILEVATO',
+                            ? 'Calibra Mirino - Punto DAL PUNTO'
+                            : 'Calibra Mirino - PUNTO RILEVATO',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,

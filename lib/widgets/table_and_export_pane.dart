@@ -812,7 +812,7 @@ class _EditPointSheetState extends State<_EditPointSheet> {
                   child: TextField(
                     controller: _fromCtrl,
                     decoration: const InputDecoration(
-                      labelText: '2. Misura da punto',
+                      labelText: 'Misura da punto',
                     ),
                   ),
                 ),
@@ -821,7 +821,7 @@ class _EditPointSheetState extends State<_EditPointSheet> {
                   child: TextField(
                     controller: _toCtrl,
                     decoration: const InputDecoration(
-                      labelText: '3. PUNTO RILEVATO',
+                      labelText: 'PUNTO RILEVATO',
                     ),
                   ),
                 ),
@@ -836,14 +836,14 @@ class _EditPointSheetState extends State<_EditPointSheet> {
               ),
               style: const TextStyle(fontFamily: AppTheme.fontMono),
               decoration: const InputDecoration(
-                labelText: 'Altezza Prisma (m)',
+                labelText: 'Altezza Prisma [m]',
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _notesCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: '4. Note'),
+              decoration: const InputDecoration(labelText: 'Note rilievo punto'),
             ),
             const SizedBox(height: 12),
             Text(

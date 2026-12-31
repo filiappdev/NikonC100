@@ -280,33 +280,80 @@ class _SurveyHeaderState extends State<SurveyHeader> {
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
-              controller: _dateTimeController,
-              enabled: !isClosed,
-              onChanged: widget.onSurveyDateTimeChanged,
-              readOnly: true,
-              onTap: isClosed ? null : () => _pickDateTimeNative(context),
-              style: const TextStyle(
-                fontFamily: AppTheme.fontMono,
-                fontSize: 13,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Data e ora rilievo',
-                prefixIcon: const Icon(Icons.event_outlined, size: 18),
-                suffixIcon: isClosed
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          widget.onRefreshSurveyDateTime();
-                        },
-                        icon: const Icon(Icons.schedule, size: 18),
-                        tooltip: 'Imposta adesso',
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _dateTimeController,
+                    enabled: !isClosed,
+                    onChanged: widget.onSurveyDateTimeChanged,
+                    readOnly: true,
+                    onTap: isClosed ? null : () => _pickDateTimeNative(context),
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 12.5,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Data e ora rilievo',
+                      prefixIcon: Icon(Icons.event_outlined, size: 18),
+                      prefixIconConstraints: BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 46,
                       ),
-              ),
+                      contentPadding: EdgeInsets.fromLTRB(2, 14, 10, 14),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 92,
+                  height: 48,
+                  child: Tooltip(
+                    message: 'Imposta adesso',
+                    child: FilledButton.icon(
+                      onPressed: isClosed
+                          ? null
+                          : () {
+                              HapticFeedback.selectionClick();
+                              widget.onRefreshSurveyDateTime();
+                            },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
+                        disabledBackgroundColor:
+                            scheme.surfaceContainerHighest,
+                        disabledForegroundColor:
+                            scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        elevation: 1,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(92, 48),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.schedule, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Ora',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: TextField(
@@ -321,27 +368,65 @@ class _SurveyHeaderState extends State<SurveyHeader> {
                       labelText: 'Coordinate GPS inizio',
                       hintText: 'Lat, Lon',
                       prefixIcon: Icon(Icons.my_location_outlined, size: 18),
+                      prefixIconConstraints: BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 46,
+                      ),
+                      contentPadding: EdgeInsets.fromLTRB(2, 14, 10, 14),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
+                  width: 92,
                   height: 48,
-                  child: FilledButton.tonalIcon(
-                    onPressed: (isClosed || widget.isLocating)
-                        ? null
-                        : () {
-                            HapticFeedback.lightImpact();
-                            widget.onCaptureGps();
-                          },
-                    icon: widget.isLocating
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.gps_fixed, size: 18),
-                    label: const Text('GPS'),
+                  child: Tooltip(
+                    message: 'Acquisisci coordinate GPS',
+                    child: FilledButton.icon(
+                      onPressed: (isClosed || widget.isLocating)
+                          ? null
+                          : () {
+                              HapticFeedback.lightImpact();
+                              widget.onCaptureGps();
+                            },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
+                        disabledBackgroundColor:
+                            scheme.surfaceContainerHighest,
+                        disabledForegroundColor:
+                            scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        elevation: 1,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(92, 48),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: widget.isLocating
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            )
+                          : const Icon(Icons.gps_fixed, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'GPS',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -573,115 +658,228 @@ class _StationRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: TextField(
-                    controller: nameController,
-                    enabled: enabled,
-                    onChanged: onNameChanged,
-                    decoration: InputDecoration(
-                      labelText: 'Stazione ${index + 1}',
-                      hintText: 'Es. ST${index + 1}',
-                      fillColor: scheme.surface,
+            if (canDelete && enabled) ...[
+              Row(
+                children: [
+                  Text(
+                    'Stazione ${index + 1}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 6,
-                  child: OutlinedButton.icon(
-                    onPressed: enabled ? onPinTap : null,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: hasPin
-                          ? AppColors.crosshairRed.withValues(alpha: 0.16)
-                          : (hasAnyPlan
-                              ? AppColors.crosshairRed.withValues(alpha: 0.08)
-                              : null),
-                      foregroundColor: hasPin
-                          ? AppColors.crosshairRed
-                          : scheme.onSurface,
-                      side: BorderSide(
-                        color: hasPin
-                            ? AppColors.crosshairRed
-                            : scheme.outlineVariant,
+                  const Spacer(),
+                  InkWell(
+                    onTap: onDelete,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    icon: const Icon(
-                      Icons.change_history_rounded,
-                      size: 16,
-                      color: AppColors.crosshairRed,
-                    ),
-                    label: Text(
-                      hasPin ? 'Riferita' : 'Riferisci in planimetria',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: scheme.error,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            'Rimuovi',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.error,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-                if (canDelete && enabled) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: onDelete,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: scheme.error,
-                    ),
-                    tooltip: 'Rimuovi stazione',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: heightController,
-                    enabled: enabled,
-                    onChanged: onHeightChanged,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    style: const TextStyle(fontFamily: AppTheme.fontMono),
-                    decoration: InputDecoration(
-                      labelText: 'Alt. str. (m)',
-                      hintText: '1.55',
-                      fillColor: scheme.surface,
+              ),
+              const SizedBox(height: 6),
+            ],
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 13,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextField(
+                          controller: nameController,
+                          enabled: enabled,
+                          onChanged: onNameChanged,
+                          decoration: InputDecoration(
+                            labelText: 'Stazione ${index + 1}',
+                            hintText: 'Es. ST${index + 1}',
+                            fillColor: scheme.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: heightController,
+                          enabled: enabled,
+                          onChanged: onHeightChanged,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          style: const TextStyle(fontFamily: AppTheme.fontMono),
+                          decoration: InputDecoration(
+                            labelText: 'Alt. str. (m)',
+                            hintText: '1.55',
+                            fillColor: scheme.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: groundController,
+                          enabled: enabled,
+                          onChanged: onGroundChanged,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          style: const TextStyle(fontFamily: AppTheme.fontMono),
+                          decoration: InputDecoration(
+                            labelText: 'Q. terra rel. ST1',
+                            hintText: computedGroundHint,
+                            fillColor: scheme.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: groundController,
-                    enabled: enabled,
-                    onChanged: onGroundChanged,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    style: const TextStyle(fontFamily: AppTheme.fontMono),
-                    decoration: InputDecoration(
-                      labelText: 'Q. terra rel. ST1',
-                      hintText: computedGroundHint,
-                      fillColor: scheme.surface,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 10,
+                    child: Tooltip(
+                      message: hasPin
+                          ? 'Modifica posizione stazione in planimetria'
+                          : 'Riferisci la stazione in planimetria',
+                      child: Semantics(
+                        button: true,
+                        label: hasPin
+                            ? 'Riferita in planimetria'
+                            : 'Riferisci in planimetria',
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: hasPin
+                                  ? AppColors.crosshairRed
+                                  : (hasAnyPlan
+                                      ? scheme.primary
+                                      : scheme.outlineVariant),
+                              width: hasPin ? 2 : 1.5,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12.5),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                const SizedBox.shrink(),
+                                Positioned.fill(
+                                  child: Opacity(
+                                    opacity: enabled ? 1.0 : 0.55,
+                                    child: Image.asset(
+                                      'assets/images/station_plan_ref.png',
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  left: 0,
+                                  right: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 6,
+                                    ),
+                                    color: hasPin
+                                        ? AppColors.crosshairRed
+                                            .withValues(alpha: 0.92)
+                                        : AppColors.lightOnSurface
+                                            .withValues(alpha: 0.82),
+                                    child: Text(
+                                      hasPin
+                                          ? 'RIFERITA IN\nPLANIMETRIA'
+                                          : 'RIFERISCI IN\nPLANIMETRIA',
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.15,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (hasPin)
+                                  Positioned(
+                                    right: 6,
+                                    bottom: 6,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.crosshairRed,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.check_rounded,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                Positioned.fill(
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: enabled
+                                          ? () {
+                                              HapticFeedback.selectionClick();
+                                              onPinTap();
+                                            }
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

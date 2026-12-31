@@ -157,174 +157,355 @@ class _CapturePaneState extends State<CapturePane> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.center_focus_weak_rounded,
-                  size: 20,
-                  color: scheme.primary,
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: Image.asset(
+                      'assets/images/foto_schermo_nikon.jpg',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    '1. Schermo Nikon C-100 (VD / HA / HD)',
-                    style: theme.textTheme.titleMedium,
+                    'Schermo Nikon C-100 (VD / HA / HD)',
+                    style: theme.textTheme.titleMedium?.copyWith(fontSize: 13.5),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Preview photo schermata Nikon C-100
-                GestureDetector(
-                  onTap: hasScreenImg
-                      ? () => showDialog<void>(
-                            context: context,
-                            builder: (_) => PhotoPreviewDialog(
-                              imagePath: screenImg,
-                              title: '1. Foto schermo Nikon C-100',
-                            ),
-                          )
-                      : (!widget.isClosed ? widget.onPickScreenPhoto : null),
-                  child: Stack(
-                    children: [
-                      Material(
-                        color: hasScreenImg
-                            ? scheme.primaryContainer.withValues(alpha: 0.3)
-                            : scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(16),
-                        clipBehavior: Clip.antiAlias,
-                        child: SizedBox(
-                          width: 112,
-                          height: 158,
-                          child: hasScreenImg
-                              ? buildMediaImage(screenImg, fit: BoxFit.cover)
-                              : Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      widget.photoSource == PhotoSource.gallery
-                                          ? Icons.photo_library_outlined
-                                          : Icons.camera_alt_outlined,
-                                      size: 28,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'Schermo\nC-100',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
+            const SizedBox(height: 6),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Colonna sinistra: figurina FOTO SCHERMO + tasto Leggi OCR sotto
+                  SizedBox(
+                    width: 112,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Tooltip(
+                            message: hasScreenImg
+                                ? 'Visualizza foto schermo Nikon C-100'
+                                : 'Scatta o carica foto schermo Nikon C-100',
+                            child: Semantics(
+                              button: true,
+                              label: hasScreenImg
+                                  ? 'Visualizza foto schermo'
+                                  : 'Foto schermo',
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: hasScreenImg
+                                        ? AppColors.excelGreen
+                                        : scheme.primary,
+                                    width: 1.5,
+                                  ),
                                 ),
-                        ),
-                      ),
-                      if (hasScreenImg && !widget.isClosed)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: InkWell(
-                            onTap: widget.onRemoveScreenPhoto,
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.72),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                size: 14,
-                                color: Colors.white,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10.5),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      const SizedBox.shrink(),
+                                      Positioned.fill(
+                                        child: hasScreenImg
+                                            ? buildMediaImage(
+                                                screenImg,
+                                                fit: BoxFit.cover,
+                                              )
+                                            : Padding(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                  2,
+                                                  16,
+                                                  2,
+                                                  2,
+                                                ),
+                                                child: Opacity(
+                                                  opacity: widget.isClosed
+                                                      ? 0.55
+                                                      : 1.0,
+                                                  child: Image.asset(
+                                                    'assets/images/foto_schermo_nikon.jpg',
+                                                    fit: BoxFit.contain,
+                                                  ),
+                                                ),
+                                              ),
+                                      ),
+                                      Positioned(
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 3,
+                                            vertical: 2.5,
+                                          ),
+                                          color: (hasScreenImg
+                                                  ? AppColors.excelGreen
+                                                  : scheme.primary)
+                                              .withValues(alpha: 0.92),
+                                          child: Text(
+                                            hasScreenImg
+                                                ? 'FOTO ACQUISITA'
+                                                : 'FOTO SCHERMO',
+                                            textAlign: TextAlign.center,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 8.8,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.15,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned.fill(
+                                        child: Material(
+                                          color: Colors.transparent,
+                                          child: InkWell(
+                                            onTap: hasScreenImg
+                                                ? () => showDialog<void>(
+                                                      context: context,
+                                                      builder: (_) =>
+                                                          PhotoPreviewDialog(
+                                                        imagePath: screenImg,
+                                                        title:
+                                                            'Foto schermo Nikon C-100',
+                                                      ),
+                                                    )
+                                                : (!widget.isClosed
+                                                    ? () {
+                                                        HapticFeedback
+                                                            .lightImpact();
+                                                        widget
+                                                            .onPickScreenPhoto();
+                                                      }
+                                                    : null),
+                                          ),
+                                        ),
+                                      ),
+                                      if (hasScreenImg && !widget.isClosed) ...[
+                                        Positioned(
+                                          bottom: 4,
+                                          left: 4,
+                                          child: InkWell(
+                                            onTap: () {
+                                              HapticFeedback.lightImpact();
+                                              widget.onPickScreenPhoto();
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(4.5),
+                                              decoration: BoxDecoration(
+                                                color: scheme.primary
+                                                    .withValues(alpha: 0.92),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: Icon(
+                                                widget.photoSource ==
+                                                        PhotoSource.gallery
+                                                    ? Icons
+                                                        .photo_library_outlined
+                                                    : Icons.camera_alt_outlined,
+                                                size: 13.5,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          bottom: 4,
+                                          right: 4,
+                                          child: InkWell(
+                                            onTap: widget.onRemoveScreenPhoto,
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(4.5),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black
+                                                    .withValues(alpha: 0.75),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.close,
+                                                size: 13.5,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                    ],
+                        const SizedBox(height: 5),
+                        SizedBox(
+                          height: 33,
+                          child: FilledButton.icon(
+                            onPressed: (widget.isClosed || widget.isOcrRunning)
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    widget.onRerunOcr();
+                                  },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.primary,
+                              foregroundColor: scheme.onPrimary,
+                              disabledBackgroundColor:
+                                  scheme.surfaceContainerHighest,
+                              disabledForegroundColor: scheme.onSurfaceVariant
+                                  .withValues(alpha: 0.6),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 5),
+                              minimumSize: const Size(0, 33),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                            icon: widget.isOcrRunning
+                                ? SizedBox(
+                                    width: 13,
+                                    height: 13,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.document_scanner_outlined,
+                                    size: 14,
+                                  ),
+                            label: Text(
+                              widget.isOcrRunning ? 'OCR...' : 'Leggi OCR',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                // VD, HA, HD stacked inputs (physical Nikon C-100 row order)
-                Expanded(
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _vdCtrl,
-                        focusNode: _vdFocus,
-                        enabled: !widget.isClosed,
-                        onChanged: widget.onVdChanged,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
+                  const SizedBox(width: 8),
+                  // VD, HA, HD stacked inputs (physical Nikon C-100 row order)
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextField(
+                          controller: _vdCtrl,
+                          focusNode: _vdFocus,
+                          enabled: !widget.isClosed,
+                          onChanged: widget.onVdChanged,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontMono,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'VD (Dislivello) [m]',
+                            hintText: '0.000',
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
                         ),
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
+                        const SizedBox(height: 5),
+                        TextField(
+                          controller: _haCtrl,
+                          focusNode: _haFocus,
+                          enabled: !widget.isClosed,
+                          onChanged: widget.onHaChanged,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontMono,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'HA (Angolo) [G]',
+                            hintText: '0.0000 G',
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
                         ),
-                        decoration: const InputDecoration(
-                          labelText: '1ª VD (Dislivello m)',
-                          hintText: '0.000',
+                        const SizedBox(height: 5),
+                        TextField(
+                          controller: _hdCtrl,
+                          focusNode: _hdFocus,
+                          enabled: !widget.isClosed,
+                          onChanged: widget.onHdChanged,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontMono,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'HD (Dist. Oriz.) [m]',
+                            hintText: '0.000',
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _haCtrl,
-                        focusNode: _haFocus,
-                        enabled: !widget.isClosed,
-                        onChanged: widget.onHaChanged,
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: '2ª HA (Angolo · G)',
-                          hintText: '0.0000 G',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _hdCtrl,
-                        focusNode: _hdFocus,
-                        enabled: !widget.isClosed,
-                        onChanged: widget.onHdChanged,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: '3ª HD (Dist. Oriz. m)',
-                          hintText: '0.000',
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             // Quick verification bar (tap-to-correct single field instantly)
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: scheme.outline.withValues(alpha: 0.3)),
               ),
               child: Column(
@@ -338,49 +519,49 @@ class _CapturePaneState extends State<CapturePane> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w600,
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Text(
                         'Nikon C-100',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 9,
                           fontFamily: AppTheme.fontMono,
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 3),
                   Row(
                     children: [
                       Expanded(
                         child: _QuickCheckChip(
-                          label: '1ª VD',
+                          label: 'VD',
                           value: widget.draft.vd.trim().isNotEmpty
                               ? '${widget.draft.vd.trim().replaceFirst(RegExp(r'\s*m$', caseSensitive: false), '')} m'
                               : '---',
                           onTap: () => _focusAndSelect(_vdFocus, _vdCtrl),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       Expanded(
                         child: _QuickCheckChip(
-                          label: '2ª HA',
+                          label: 'HA',
                           value: widget.draft.ha.trim().isNotEmpty
                               ? widget.draft.ha.trim()
                               : '---',
                           onTap: () => _focusAndSelect(_haFocus, _haCtrl),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       Expanded(
                         child: _QuickCheckChip(
-                          label: '3ª HD',
+                          label: 'HD',
                           value: widget.draft.hd.trim().isNotEmpty
                               ? '${widget.draft.hd.trim().replaceFirst(RegExp(r'\s*m$', caseSensitive: false), '')} m'
                               : '---',
@@ -392,51 +573,23 @@ class _CapturePaneState extends State<CapturePane> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 46,
-                    child: FilledButton.icon(
-                      onPressed: widget.isClosed ? null : widget.onPickScreenPhoto,
-                      icon: Icon(
-                        widget.photoSource == PhotoSource.gallery
-                            ? Icons.photo_library_outlined
-                            : Icons.camera_alt_outlined,
-                        size: 18,
-                      ),
-                      label: const Text('Foto Schermo'),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 46,
-                  child: FilledButton.tonalIcon(
-                    onPressed: (widget.isClosed || widget.isOcrRunning)
-                        ? null
-                        : widget.onRerunOcr,
-                    icon: widget.isOcrRunning
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.document_scanner_outlined, size: 18),
-                    label: Text(widget.isOcrRunning ? 'OCR...' : 'Leggi OCR'),
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 24),
+            const Divider(height: 12),
             TextField(
               controller: _fromCtrl,
               enabled: !widget.isClosed,
               onChanged: widget.onFromChanged,
+              style: const TextStyle(fontSize: 13.5),
               decoration: InputDecoration(
-                labelText: '2. Misura da punto',
+                labelText: 'Misura da punto',
                 hintText: 'Es. STAZIONE 1 o A',
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 32,
+                  minHeight: 32,
+                ),
                 suffixIcon: widget.isClosed
                     ? null
                     : Row(
@@ -446,9 +599,11 @@ class _CapturePaneState extends State<CapturePane> {
                             onPressed: widget.onCopyLastToPoint,
                             icon: const Icon(
                               Icons.content_copy_rounded,
-                              size: 18,
+                              size: 16,
                             ),
                             tooltip: 'Copia ultimo "Punto rilevato"',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
                           ),
                           IconButton(
                             onPressed: () =>
@@ -457,28 +612,37 @@ class _CapturePaneState extends State<CapturePane> {
                               widget.listeningField == VoiceField.fromPoint
                                   ? Icons.mic
                                   : Icons.mic_none,
+                              size: 18,
                               color:
                                   widget.listeningField == VoiceField.fromPoint
                                       ? scheme.error
                                       : null,
                             ),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
                           ),
                         ],
                       ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 5),
             Row(
               children: [
                 Expanded(
-                  flex: 6,
+                  flex: 7,
                   child: TextField(
                     controller: _toCtrl,
                     enabled: !widget.isClosed,
                     onChanged: widget.onToChanged,
+                    style: const TextStyle(fontSize: 13.5),
                     decoration: InputDecoration(
-                      labelText: '3. PUNTO RILEVATO',
+                      labelText: 'PUNTO RILEVATO',
                       hintText: 'Es. Spigolo muro',
+                      contentPadding: const EdgeInsets.fromLTRB(10, 8, 2, 8),
+                      suffixIconConstraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       suffixIcon: widget.isClosed
                           ? null
                           : IconButton(
@@ -488,15 +652,18 @@ class _CapturePaneState extends State<CapturePane> {
                                 widget.listeningField == VoiceField.toPoint
                                     ? Icons.mic
                                     : Icons.mic_none,
+                                size: 18,
                                 color: widget.listeningField == VoiceField.toPoint
                                     ? scheme.error
                                     : null,
                               ),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
                             ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   flex: 4,
                   child: TextField(
@@ -507,21 +674,28 @@ class _CapturePaneState extends State<CapturePane> {
                       decimal: true,
                       signed: true,
                     ),
-                    style: const TextStyle(fontFamily: AppTheme.fontMono),
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 13,
+                    ),
                     decoration: const InputDecoration(
-                      labelText: 'Alt. Prisma (m)',
+                      labelText: 'Alt. Prisma [m]',
                       hintText: '1.30',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 5),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.stationBlue.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(9),
                 border: Border.all(
                   color: AppColors.stationBlue.withValues(alpha: 0.25),
                 ),
@@ -534,7 +708,7 @@ class _CapturePaneState extends State<CapturePane> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 10,
                         fontWeight: FontWeight.w800,
                         color: AppColors.stationBlue,
                       ),
@@ -545,7 +719,7 @@ class _CapturePaneState extends State<CapturePane> {
                     widget.draftQuotaLabel,
                     style: const TextStyle(
                       fontFamily: AppTheme.fontMono,
-                      fontSize: 14,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                       color: AppColors.stationBlue,
                     ),
@@ -553,16 +727,22 @@ class _CapturePaneState extends State<CapturePane> {
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 5),
             TextField(
               controller: _notesCtrl,
               enabled: !widget.isClosed,
               onChanged: widget.onNotesChanged,
-              maxLines: 2,
+              maxLines: 1,
               minLines: 1,
+              style: const TextStyle(fontSize: 13.5),
               decoration: InputDecoration(
-                labelText: '4. Note rilievo',
+                labelText: 'Note rilievo punto',
                 hintText: 'Dettagli o descrizione punto...',
+                contentPadding: const EdgeInsets.fromLTRB(10, 8, 2, 8),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 32,
+                  minHeight: 32,
+                ),
                 suffixIcon: widget.isClosed
                     ? null
                     : IconButton(
@@ -571,277 +751,382 @@ class _CapturePaneState extends State<CapturePane> {
                           widget.listeningField == VoiceField.notes
                               ? Icons.mic
                               : Icons.mic_none,
+                          size: 18,
                           color: widget.listeningField == VoiceField.notes
                               ? scheme.error
                               : null,
                         ),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
                       ),
               ),
             ),
-            const Divider(height: 24),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Colonna sinistra: Planimetria punto (Target Blu)
-                Expanded(
-                  child: Material(
-                    color: activePlanParams != null
-                        ? AppColors.stationBlue.withValues(
-                            alpha: theme.brightness == Brightness.dark
-                                ? 0.18
-                                : 0.10,
-                          )
-                        : scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Planimetria punto',
-                            style: theme.textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (var p = 1; p <= planCount; p++)
-                                ChoiceChip(
-                                  label: Text(
-                                    'P$p',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: activePlanIndex == p
-                                          ? Colors.white
-                                          : null,
-                                    ),
+            const Divider(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Colonna sinistra: Planimetria punto (Target Blu)
+                  Expanded(
+                    child: Material(
+                      color: activePlanParams != null
+                          ? AppColors.stationBlue.withValues(
+                              alpha: theme.brightness == Brightness.dark
+                                  ? 0.18
+                                  : 0.10,
+                            )
+                          : scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Planimetria punto',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontSize: 11.5,
                                   ),
-                                  selected: activePlanIndex == p,
-                                  showCheckmark: false,
-                                  selectedColor: AppColors.stationBlue,
-                                  visualDensity: VisualDensity.compact,
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  onSelected: widget.isClosed
-                                      ? null
-                                      : (_) {
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 5),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (var p = 1; p <= planCount; p++)
+                                      _PlanIconSelectorTile(
+                                        label: 'Plan $p',
+                                        selected: activePlanIndex == p,
+                                        enabled: !widget.isClosed,
+                                        onTap: () {
                                           HapticFeedback.selectionClick();
                                           widget.onDraftPlanIndexChanged(p);
                                         },
-                                ),
-                            ],
-                          ),
-                          if (hasActivePlan &&
-                              activePlanParams != null &&
-                              mediaExistsSync(activePlanPath)) ...[
-                            const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: SizedBox(
-                                height: 76,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    buildMediaImage(
-                                      activePlanPath,
-                                      fit: BoxFit.cover,
-                                    ),
-                                    CustomPaint(
-                                      painter: PlanMarkersPainter(
-                                        activeParams: activePlanParams,
-                                        activeLabel: widget.draft.toPoint
-                                                .trim()
-                                                .isNotEmpty
-                                            ? widget.draft.toPoint.trim()
-                                            : 'Punto',
-                                        activeSubLabel: widget.draftQuotaLabel,
-                                        activeColor: PlanMarkerColor.blue,
-                                        activeKind: PlanMarkerKind.point,
                                       ),
-                                    ),
                                   ],
                                 ),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          FilledButton.tonalIcon(
-                            onPressed: (widget.isClosed || !hasActivePlan)
-                                ? null
-                                : widget.onOpenDraftPlanMarker,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: activePlanParams != null
-                                  ? AppColors.stationBlue.withValues(alpha: 0.16)
-                                  : null,
-                              foregroundColor: activePlanParams != null
-                                  ? AppColors.stationBlue
-                                  : null,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                            ),
-                            icon: const Icon(Icons.my_location_rounded, size: 17),
-                            label: Text(
-                              activePlanParams != null
-                                  ? 'Target (${activePlanParams.xPct.toStringAsFixed(0)}%, ${activePlanParams.yPct.toStringAsFixed(0)}%)'
-                                  : (hasActivePlan
-                                      ? 'Segna su Plan $activePlanIndex'
-                                      : 'Carica Plan $activePlanIndex'),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (activePlanParams != null && !widget.isClosed) ...[
-                            const SizedBox(height: 4),
-                            TextButton(
-                              onPressed: widget.onClearDraftPlanMarker,
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                foregroundColor: scheme.error,
-                              ),
-                              child: const Text(
-                                'Rimuovi simbolo',
-                                style: TextStyle(fontSize: 11.5),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                // Colonna destra: 5. Rif. PUNTO RILEVATO con mirino collimato
-                Expanded(
-                  child: Material(
-                    color: hasRefA
-                        ? scheme.errorContainer.withValues(alpha: 0.3)
-                        : scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            '5. Rif. PUNTO RILEVATO',
-                            style: theme.textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 8),
-                          GestureDetector(
-                            onTap: hasRefA
-                                ? () => showDialog<void>(
-                                      context: context,
-                                      builder: (_) => PhotoPreviewDialog(
-                                        imagePath: refAImg,
-                                        title: '5. Rif. PUNTO RILEVATO',
-                                      ),
-                                    )
-                                : (!widget.isClosed
-                                    ? widget.onPickRefAPhoto
-                                    : null),
-                            child: Stack(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    height: 84,
-                                    width: double.infinity,
-                                    color: scheme.surfaceContainerHigh,
-                                    child: hasRefA
-                                        ? buildMediaImage(
-                                            refAImg,
+                                if (hasActivePlan &&
+                                    activePlanParams != null &&
+                                    mediaExistsSync(activePlanPath)) ...[
+                                  const SizedBox(height: 5),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: SizedBox(
+                                      height: 46,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          buildMediaImage(
+                                            activePlanPath,
                                             fit: BoxFit.cover,
-                                          )
-                                        : Icon(
-                                            Icons.my_location_rounded,
-                                            size: 28,
-                                            color: scheme.onSurfaceVariant,
                                           ),
-                                  ),
-                                ),
-                                if (hasRefA && !widget.isClosed)
-                                  Positioned(
-                                    top: 4,
-                                    right: 4,
-                                    child: InkWell(
-                                      onTap: widget.onRemoveRefAPhoto,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.72),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(
-                                          Icons.close,
-                                          size: 13,
-                                          color: Colors.white,
-                                        ),
+                                          CustomPaint(
+                                            painter: PlanMarkersPainter(
+                                              activeParams: activePlanParams,
+                                              activeLabel: widget.draft.toPoint
+                                                      .trim()
+                                                      .isNotEmpty
+                                                  ? widget.draft.toPoint.trim()
+                                                  : 'Punto',
+                                              activeSubLabel:
+                                                  widget.draftQuotaLabel,
+                                              activeColor: PlanMarkerColor.blue,
+                                              activeKind: PlanMarkerKind.point,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
+                                ],
                               ],
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: widget.isClosed
-                                      ? null
-                                      : widget.onPickRefAPhoto,
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(height: 6),
+                                SizedBox(
+                                  height: 34,
+                                  child: FilledButton.tonalIcon(
+                                    onPressed:
+                                        (widget.isClosed || !hasActivePlan)
+                                            ? null
+                                            : widget.onOpenDraftPlanMarker,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: activePlanParams != null
+                                          ? AppColors.stationBlue
+                                              .withValues(alpha: 0.16)
+                                          : null,
+                                      foregroundColor: activePlanParams != null
+                                          ? AppColors.stationBlue
+                                          : null,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                      ),
+                                      minimumSize: const Size(0, 34),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.my_location_rounded,
+                                      size: 14,
+                                    ),
+                                    label: Text(
+                                      activePlanParams != null
+                                          ? 'Target (${activePlanParams.xPct.toStringAsFixed(0)}%, ${activePlanParams.yPct.toStringAsFixed(0)}%)'
+                                          : (hasActivePlan
+                                              ? 'Segna su Plan $activePlanIndex'
+                                              : 'Carica Plan $activePlanIndex'),
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  icon: Icon(
-                                    hasRefA
-                                        ? Icons.add_a_photo_outlined
-                                        : Icons.center_focus_weak_rounded,
-                                    size: 16,
-                                  ),
-                                  label: Text(
-                                    hasRefA ? 'Cambia' : 'Scatta',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
                                 ),
-                              ),
-                              if (hasRefA && !widget.isClosed) ...[
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  onPressed: widget.onEditRefACrosshair,
-                                  icon: Icon(
-                                    Icons.tune,
-                                    size: 18,
-                                    color: scheme.error,
+                                if (activePlanParams != null &&
+                                    !widget.isClosed) ...[
+                                  const SizedBox(height: 2),
+                                  TextButton(
+                                    onPressed: widget.onClearDraftPlanMarker,
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      minimumSize: const Size(0, 24),
+                                      padding: EdgeInsets.zero,
+                                      foregroundColor: scheme.error,
+                                    ),
+                                    child: const Text(
+                                      'Rimuovi simbolo',
+                                      style: TextStyle(fontSize: 10.5),
+                                    ),
                                   ),
-                                  tooltip: 'Regola mirino',
-                                  visualDensity: VisualDensity.compact,
-                                ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  // Colonna destra: Foto punto al reticolo (scritta dentro la figurina)
+                  Expanded(
+                    child: Material(
+                      color: hasRefA
+                          ? scheme.errorContainer.withValues(alpha: 0.3)
+                          : scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 96),
+                          child: Tooltip(
+                            message: hasRefA
+                                ? 'Visualizza foto punto al reticolo'
+                                : 'Scatta foto punto al reticolo',
+                            child: Semantics(
+                              button: true,
+                              label: hasRefA
+                                  ? 'Visualizza foto punto al reticolo'
+                                  : 'Foto punto al reticolo',
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF2B2118),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: hasRefA
+                                        ? AppColors.crosshairRed
+                                        : scheme.primary,
+                                    width: hasRefA ? 2 : 1.5,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8.5),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      const SizedBox.shrink(),
+                                      Positioned.fill(
+                                        child: hasRefA
+                                            ? buildMediaImage(
+                                                refAImg,
+                                                fit: BoxFit.cover,
+                                              )
+                                            : Opacity(
+                                                opacity: widget.isClosed
+                                                    ? 0.55
+                                                    : 1.0,
+                                                child: Image.asset(
+                                                  'assets/images/foto_punto_reticolo.jpg',
+                                                  fit: BoxFit.cover,
+                                                ),
+                                              ),
+                                      ),
+                                      Positioned(
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 4,
+                                          ),
+                                          color: (hasRefA
+                                                  ? AppColors.crosshairRed
+                                                  : AppColors.lightOnSurface)
+                                              .withValues(alpha: 0.84),
+                                          child: Text(
+                                            hasRefA
+                                                ? 'FOTO ACQUISITA'
+                                                : 'FOTO PUNTO\nAL RETICOLO',
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              height: 1.12,
+                                              letterSpacing: 0.2,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned.fill(
+                                        child: Material(
+                                          color: Colors.transparent,
+                                          child: InkWell(
+                                            onTap: hasRefA
+                                                ? () => showDialog<void>(
+                                                      context: context,
+                                                      builder: (_) =>
+                                                          PhotoPreviewDialog(
+                                                        imagePath: refAImg,
+                                                        title:
+                                                            'Foto punto al reticolo',
+                                                      ),
+                                                    )
+                                                : (!widget.isClosed
+                                                    ? () {
+                                                        HapticFeedback
+                                                            .lightImpact();
+                                                        widget
+                                                            .onPickRefAPhoto();
+                                                      }
+                                                    : null),
+                                          ),
+                                        ),
+                                      ),
+                                      if (hasRefA && !widget.isClosed) ...[
+                                        Positioned(
+                                          bottom: 4,
+                                          left: 4,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              InkWell(
+                                                onTap: () {
+                                                  HapticFeedback.lightImpact();
+                                                  widget.onPickRefAPhoto();
+                                                },
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.all(4.5),
+                                                  decoration: BoxDecoration(
+                                                    color: scheme.primary
+                                                        .withValues(
+                                                      alpha: 0.92,
+                                                    ),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.add_a_photo_outlined,
+                                                    size: 13,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              InkWell(
+                                                onTap:
+                                                    widget.onEditRefACrosshair,
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.all(4.5),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors
+                                                        .crosshairRed
+                                                        .withValues(
+                                                      alpha: 0.92,
+                                                    ),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.tune,
+                                                    size: 13,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Positioned(
+                                          bottom: 4,
+                                          right: 4,
+                                          child: InkWell(
+                                            onTap: widget.onRemoveRefAPhoto,
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.all(4.5),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.72,
+                                                ),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.close,
+                                                size: 13,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
             SizedBox(
-              height: 52,
+              height: 44,
               child: FilledButton.icon(
                 onPressed: widget.isClosed
                     ? null
@@ -853,17 +1138,102 @@ class _CapturePaneState extends State<CapturePane> {
                   backgroundColor: scheme.secondary,
                   foregroundColor: scheme.onSecondary,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(Icons.add_task_rounded, size: 22),
+                icon: const Icon(Icons.add_task_rounded, size: 19),
                 label: const Text(
                   'Aggiungi punto a tabella',
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlanIconSelectorTile extends StatelessWidget {
+  const _PlanIconSelectorTile({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 52,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected
+                    ? AppColors.stationBlue
+                    : scheme.outlineVariant,
+                width: selected ? 2.5 : 1.0,
+              ),
+              color: selected
+                  ? AppColors.stationBlue.withValues(alpha: 0.12)
+                  : scheme.surface,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(7.5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 36,
+                    width: double.infinity,
+                    child: Opacity(
+                      opacity: enabled ? 1.0 : 0.55,
+                      child: Image.asset(
+                        'assets/images/plan_icon.jpg',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 1.5),
+                    color: selected
+                        ? AppColors.stationBlue
+                        : scheme.surfaceContainerHigh,
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color: selected
+                            ? Colors.white
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -886,14 +1256,14 @@ class _QuickCheckChip extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: scheme.surface,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
           ),
           child: Column(
@@ -903,19 +1273,18 @@ class _QuickCheckChip extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 9.5,
                   fontWeight: FontWeight.w700,
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 1),
               Text(
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: AppTheme.fontMono,
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
                   color: scheme.primary,
                 ),

@@ -44,6 +44,10 @@ flutter:
     - assets/images/reticle_crosshair.png
     - assets/images/foto_strumento_nikon_c100.png
     - assets/images/filmec_logo.jpg
+    - assets/images/station_plan_ref.png
+    - assets/images/foto_schermo_nikon.jpg
+    - assets/images/plan_icon.jpg
+    - assets/images/foto_punto_reticolo.jpg
     - assets/firebase-applet-config.json
   fonts:
     - family: PlusJakartaSans
