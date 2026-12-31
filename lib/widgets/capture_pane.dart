@@ -406,13 +406,16 @@ class _CapturePaneState extends State<CapturePane> {
                                     Icons.document_scanner_outlined,
                                     size: 14,
                                   ),
-                            label: Text(
-                              widget.isOcrRunning ? 'OCR...' : 'Leggi OCR',
-                              maxLines: 1,
-                              softWrap: false,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                widget.isOcrRunning ? 'OCR...' : 'Leggi OCR',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
@@ -880,18 +883,21 @@ class _CapturePaneState extends State<CapturePane> {
                                       Icons.my_location_rounded,
                                       size: 14,
                                     ),
-                                    label: Text(
-                                      activePlanParams != null
-                                          ? 'Target (${activePlanParams.xPct.toStringAsFixed(0)}%, ${activePlanParams.yPct.toStringAsFixed(0)}%)'
-                                          : (hasActivePlan
-                                              ? 'Segna su Plan $activePlanIndex'
-                                              : 'Carica Plan $activePlanIndex'),
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        activePlanParams != null
+                                            ? 'Target (${activePlanParams.xPct.toStringAsFixed(0)}%, ${activePlanParams.yPct.toStringAsFixed(0)}%)'
+                                            : (hasActivePlan
+                                                ? 'Segna su Plan $activePlanIndex'
+                                                : 'Carica Plan $activePlanIndex'),
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        maxLines: 1,
+                                        softWrap: false,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ),

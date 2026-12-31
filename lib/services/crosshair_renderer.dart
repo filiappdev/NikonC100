@@ -46,13 +46,18 @@ class CrosshairReticleCache {
 
           final minGB = math.min(g, b);
           final rawAlpha = ((255 - minGB) * 1.15).round();
-          final alpha = rawAlpha < 10 ? 0 : math.min(255, rawAlpha);
+          final alpha = decoded.hasAlpha ? origA : (rawAlpha < 10 ? 0 : math.min(255, rawAlpha));
 
-          if (alpha == 0 || origA == 0) {
+          if (alpha == 0) {
             rgba[offset] = 0;
             rgba[offset + 1] = 0;
             rgba[offset + 2] = 0;
             rgba[offset + 3] = 0;
+          } else if (decoded.hasAlpha) {
+            rgba[offset] = r;
+            rgba[offset + 1] = g;
+            rgba[offset + 2] = b;
+            rgba[offset + 3] = alpha;
           } else {
             final a = alpha / 255.0;
             rgba[offset] =
@@ -61,7 +66,7 @@ class CrosshairReticleCache {
                 ((g - (1.0 - a) * 255.0) / a).round().clamp(0, 255);
             rgba[offset + 2] =
                 ((b - (1.0 - a) * 255.0) / a).round().clamp(0, 255);
-            rgba[offset + 3] = ((origA * alpha) / 255.0).round().clamp(0, 255);
+            rgba[offset + 3] = alpha.clamp(0, 255);
           }
           offset += 4;
         }
@@ -196,40 +201,87 @@ void drawCrosshairOnCanvas(
   final minSide = math.min(w, h);
   final reticleSize = minSide * sizeFactor * params.scale;
 
+  const reticleRed = Color(0xFFDC2626);
+  final circleR = reticleSize * 0.36;
+  final armHalf = reticleSize * 0.18;
+  final thickW = math.max(3.0, reticleSize * 0.044);
+  final thinW = math.max(1.2, reticleSize * 0.008);
+  final pinR = math.max(1.2, reticleSize * 0.009);
+
   canvas.save();
   canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
   canvas.translate(cx, cy);
   canvas.rotate(params.angleDeg * math.pi / 180.0);
 
-  final reticleImg = CrosshairReticleCache.image;
-  if (reticleImg != null) {
-    final src = Rect.fromLTWH(
-      0,
-      0,
-      reticleImg.width.toDouble(),
-      reticleImg.height.toDouble(),
-    );
-    final dst = Rect.fromCenter(
-      center: Offset.zero,
-      width: reticleSize,
-      height: reticleSize,
-    );
-    final paint = Paint()
-      ..filterQuality = FilterQuality.high
-      ..isAntiAlias = true;
-    canvas.drawImageRect(reticleImg, src, dst, paint);
-  } else {
-    unawaited(CrosshairReticleCache.ensureLoaded());
-    const distoRed = Color(0xFFDC2626);
-    final arm = reticleSize * 0.45;
-    final fallbackPaint = Paint()
-      ..color = distoRed
-      ..strokeWidth = math.max(2.5, minSide * 0.006)
-      ..style = PaintingStyle.stroke;
-    canvas.drawCircle(Offset.zero, reticleSize * 0.42, fallbackPaint);
-    canvas.drawLine(Offset(0, -arm), Offset(0, arm), fallbackPaint);
-    canvas.drawLine(Offset(-arm, 0), Offset(arm, 0), fallbackPaint);
+  final thinPaint = Paint()
+    ..color = reticleRed
+    ..strokeWidth = thinW
+    ..strokeCap = StrokeCap.butt
+    ..style = PaintingStyle.stroke
+    ..isAntiAlias = true;
+
+  // Cerchio sottile esterno
+  canvas.drawCircle(Offset.zero, circleR, thinPaint);
+
+  // Assi tratto-punto estesi oltre il cerchio (orizzontale e verticale)
+  final gap = math.max(2.0, reticleSize * 0.0156);
+  final dashShort = math.max(1.2, reticleSize * 0.010);
+  final dash1 = reticleSize * 0.055;
+  final dash2 = reticleSize * 0.072;
+  final dash3 = reticleSize * 0.064;
+  var pos = armHalf + gap;
+  for (final segLen in [dash1, dashShort, dash2, dashShort, dash3]) {
+    final end = pos + segLen;
+    canvas.drawLine(Offset(pos, 0), Offset(end, 0), thinPaint);
+    canvas.drawLine(Offset(-pos, 0), Offset(-end, 0), thinPaint);
+    canvas.drawLine(Offset(0, pos), Offset(0, end), thinPaint);
+    canvas.drawLine(Offset(0, -pos), Offset(0, -end), thinPaint);
+    pos = end + gap;
   }
+
+  // Croce centrale spessa rossa con foro trasparente di collimazione al centro
+  final crossBounds = Rect.fromCircle(
+    center: Offset.zero,
+    radius: armHalf + thickW,
+  );
+  canvas.saveLayer(crossBounds, Paint());
+  final thickPaint = Paint()
+    ..color = reticleRed
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+  canvas.drawRect(
+    Rect.fromCenter(
+      center: Offset.zero,
+      width: armHalf * 2.0,
+      height: thickW,
+    ),
+    thickPaint,
+  );
+  canvas.drawRect(
+    Rect.fromCenter(
+      center: Offset.zero,
+      width: thickW,
+      height: armHalf * 2.0,
+    ),
+    thickPaint,
+  );
+  canvas.drawCircle(
+    Offset.zero,
+    pinR + math.max(0.7, thinW * 0.35),
+    Paint()
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.92)
+      ..strokeWidth = math.max(0.9, reticleSize * 0.0032)
+      ..style = PaintingStyle.stroke
+      ..isAntiAlias = true,
+  );
+  canvas.drawCircle(
+    Offset.zero,
+    pinR,
+    Paint()
+      ..blendMode = BlendMode.clear
+      ..isAntiAlias = true,
+  );
+  canvas.restore();
 
   canvas.restore();
 }

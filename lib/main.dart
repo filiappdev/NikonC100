@@ -191,57 +191,66 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
     final compactIconStyle = IconButton.styleFrom(
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.compact,
-      minimumSize: const Size(34, 34),
-      padding: const EdgeInsets.all(6),
+      minimumSize: const Size(30, 30),
+      padding: const EdgeInsets.all(4),
     );
 
     return AppBar(
-      toolbarHeight: 62,
+      automaticallyImplyLeading: false,
+      toolbarHeight: 58,
       titleSpacing: 8,
       title: Row(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9),
             child: Container(
               color: Colors.white,
-              padding: const EdgeInsets.all(3),
+              padding: const EdgeInsets.all(2.5),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(7),
                 child: Image.asset(
                   'assets/images/foto_strumento_nikon_c100.png',
-                  width: 34,
-                  height: 34,
+                  width: 30,
+                  height: 30,
                   fit: BoxFit.cover,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 7),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Stazione Totale',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    letterSpacing: 0.1,
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Stazione Totale',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: 0.1,
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                Text(
-                  'filmec engineering',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white.withValues(alpha: 0.88),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'filmec engineering',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.88),
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -257,7 +266,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
           icon: const Icon(
             Icons.menu_book_outlined,
             color: Colors.white,
-            size: 21,
+            size: 20,
           ),
           tooltip: 'Manuale operativo',
           style: compactIconStyle,
@@ -272,7 +281,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                 ? Icons.light_mode_outlined
                 : Icons.dark_mode_outlined,
             color: Colors.white,
-            size: 21,
+            size: 20,
           ),
           tooltip: 'Cambia tema Chiaro/Scuro',
           style: compactIconStyle,
@@ -288,14 +297,14 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
             child: const Icon(
               Icons.folder_open_outlined,
               color: Colors.white,
-              size: 21,
+              size: 20,
             ),
           ),
           tooltip: 'Archivio Cantieri',
           style: compactIconStyle,
         ),
         Padding(
-          padding: const EdgeInsets.only(right: 4, left: 2),
+          padding: const EdgeInsets.only(right: 3, left: 2),
           child: signedIn
               ? PopupMenuButton<String>(
                   tooltip: vm.userEmail ?? 'Account Google',
@@ -337,7 +346,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                     ),
                   ],
                   child: CircleAvatar(
-                    radius: 17,
+                    radius: 15.5,
                     backgroundColor: AppColors.excelGreen,
                     backgroundImage: (vm.userPhotoUrl != null &&
                             vm.userPhotoUrl!.isNotEmpty)
@@ -353,7 +362,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                                     .substring(0, 1))
                                 .toUpperCase(),
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
                             ),
@@ -366,18 +375,18 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white.withValues(alpha: 0.22),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 30),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
                   child: vm.isAuthBusy
                       ? const SizedBox(
-                          width: 14,
-                          height: 14,
+                          width: 13,
+                          height: 13,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
@@ -388,7 +397,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                           child: Text(
                             'Accedi',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -398,16 +407,16 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
         Padding(
           padding: const EdgeInsets.only(right: 8, left: 2),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9),
             child: Container(
               color: Colors.white,
-              padding: const EdgeInsets.all(3),
+              padding: const EdgeInsets.all(2.5),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(7),
                 child: Image.asset(
                   'assets/images/filmec_logo.jpg',
-                  width: 34,
-                  height: 34,
+                  width: 30,
+                  height: 30,
                   fit: BoxFit.cover,
                 ),
               ),
