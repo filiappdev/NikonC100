@@ -154,6 +154,12 @@ class _CapturePaneState extends State<CapturePane> {
         : null;
     final hasActivePlan = activePlanPath != null && activePlanPath.isNotEmpty;
     final activePlanParams = widget.draft.planParams;
+    final pointName = widget.draft.toPoint.trim();
+    final reticlePhotoLabel = pointName.isNotEmpty
+        ? 'FOTO DEL PUNTO $pointName CON RETICOLO'
+        : 'FOTO DEL PUNTO RILEVATO CON RETICOLO';
+    final reticleAcquiredLabel =
+        pointName.isNotEmpty ? 'FOTO $pointName ACQUISITA' : 'FOTO ACQUISITA';
 
     return Card(
       child: Padding(
@@ -185,7 +191,10 @@ class _CapturePaneState extends State<CapturePane> {
                 Expanded(
                   child: Text(
                     'Schermo Nikon C-100 (VD / HA / HD)',
-                    style: theme.textTheme.titleMedium?.copyWith(fontSize: 13.5),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -227,62 +236,67 @@ class _CapturePaneState extends State<CapturePane> {
                                   borderRadius: BorderRadius.circular(10.5),
                                   child: Stack(
                                     fit: StackFit.expand,
-                                    children: [
-                                      const SizedBox.shrink(),
-                                      Positioned.fill(
-                                        child: hasScreenImg
-                                            ? buildMediaImage(
-                                                screenImg,
-                                                fit: BoxFit.cover,
-                                              )
-                                            : Padding(
+                                      children: [
+                                        const SizedBox.shrink(),
+                                        Positioned.fill(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Container(
                                                 padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                  2,
-                                                  16,
-                                                  2,
-                                                  2,
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 4,
+                                                  vertical: 3.5,
                                                 ),
-                                                child: Opacity(
-                                                  opacity: widget.isClosed
-                                                      ? 0.55
-                                                      : 1.0,
-                                                  child: Image.asset(
-                                                    'assets/images/foto_schermo_nikon.jpg',
-                                                    fit: BoxFit.contain,
+                                                color: (hasScreenImg
+                                                        ? AppColors.excelGreen
+                                                        : scheme.primary)
+                                                    .withValues(alpha: 0.96),
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    hasScreenImg
+                                                        ? 'FOTO ACQUISITA'
+                                                        : 'FOTO SCHERMO',
+                                                    textAlign: TextAlign.center,
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      letterSpacing: 0.2,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
-                                      ),
-                                      Positioned(
-                                        top: 0,
-                                        left: 0,
-                                        right: 0,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 3,
-                                            vertical: 2.5,
-                                          ),
-                                          color: (hasScreenImg
-                                                  ? AppColors.excelGreen
-                                                  : scheme.primary)
-                                              .withValues(alpha: 0.92),
-                                          child: Text(
-                                            hasScreenImg
-                                                ? 'FOTO ACQUISITA'
-                                                : 'FOTO SCHERMO',
-                                            textAlign: TextAlign.center,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 8.8,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.15,
-                                            ),
+                                              Expanded(
+                                                child: hasScreenImg
+                                                    ? buildMediaImage(
+                                                        screenImg,
+                                                        fit: BoxFit.cover,
+                                                      )
+                                                    : Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .all(3),
+                                                        child: Opacity(
+                                                          opacity:
+                                                              widget.isClosed
+                                                                  ? 0.55
+                                                                  : 1.0,
+                                                          child: Image.asset(
+                                                            'assets/images/foto_schermo_nikon.jpg',
+                                                            fit: BoxFit.contain,
+                                                          ),
+                                                        ),
+                                                      ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                      ),
                                       Positioned.fill(
                                         child: Material(
                                           color: Colors.transparent,
@@ -413,8 +427,8 @@ class _CapturePaneState extends State<CapturePane> {
                                 maxLines: 1,
                                 softWrap: false,
                                 style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
@@ -522,9 +536,9 @@ class _CapturePaneState extends State<CapturePane> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurfaceVariant,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface.withValues(alpha: 0.85),
                           ),
                         ),
                       ),
@@ -532,9 +546,10 @@ class _CapturePaneState extends State<CapturePane> {
                       Text(
                         'Nikon C-100',
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
                           fontFamily: AppTheme.fontMono,
-                          color: scheme.onSurfaceVariant,
+                          color: scheme.onSurface.withValues(alpha: 0.78),
                         ),
                       ),
                     ],
@@ -711,7 +726,7 @@ class _CapturePaneState extends State<CapturePane> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: AppColors.stationBlue,
                       ),
@@ -722,7 +737,7 @@ class _CapturePaneState extends State<CapturePane> {
                     widget.draftQuotaLabel,
                     style: const TextStyle(
                       fontFamily: AppTheme.fontMono,
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w800,
                       color: AppColors.stationBlue,
                     ),
@@ -793,7 +808,8 @@ class _CapturePaneState extends State<CapturePane> {
                                 Text(
                                   'Planimetria punto',
                                   style: theme.textTheme.titleSmall?.copyWith(
-                                    fontSize: 11.5,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -892,8 +908,8 @@ class _CapturePaneState extends State<CapturePane> {
                                                 ? 'Segna su Plan $activePlanIndex'
                                                 : 'Carica Plan $activePlanIndex'),
                                         style: const TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
                                         ),
                                         maxLines: 1,
                                         softWrap: false,
@@ -914,7 +930,10 @@ class _CapturePaneState extends State<CapturePane> {
                                     ),
                                     child: const Text(
                                       'Rimuovi simbolo',
-                                      style: TextStyle(fontSize: 10.5),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -926,7 +945,7 @@ class _CapturePaneState extends State<CapturePane> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // Colonna destra: Foto punto al reticolo (scritta dentro la figurina)
+                  // Colonna destra: FOTO DEL PUNTO [nome] CON RETICOLO
                   Expanded(
                     child: Material(
                       color: hasRefA
@@ -936,16 +955,16 @@ class _CapturePaneState extends State<CapturePane> {
                       child: Padding(
                         padding: const EdgeInsets.all(6),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 96),
+                          constraints: const BoxConstraints(minHeight: 112),
                           child: Tooltip(
                             message: hasRefA
-                                ? 'Visualizza foto punto al reticolo'
-                                : 'Scatta foto punto al reticolo',
+                                ? 'Visualizza foto del punto ${pointName.isNotEmpty ? pointName : 'rilevato'} con reticolo'
+                                : 'Scatta foto del punto ${pointName.isNotEmpty ? pointName : 'rilevato'} con reticolo',
                             child: Semantics(
                               button: true,
                               label: hasRefA
-                                  ? 'Visualizza foto punto al reticolo'
-                                  : 'Foto punto al reticolo',
+                                  ? reticleAcquiredLabel
+                                  : reticlePhotoLabel,
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: const Color(0xFF2B2118),
@@ -964,49 +983,59 @@ class _CapturePaneState extends State<CapturePane> {
                                     children: [
                                       const SizedBox.shrink(),
                                       Positioned.fill(
-                                        child: hasRefA
-                                            ? buildMediaImage(
-                                                refAImg,
-                                                fit: BoxFit.cover,
-                                              )
-                                            : Opacity(
-                                                opacity: widget.isClosed
-                                                    ? 0.55
-                                                    : 1.0,
-                                                child: Image.asset(
-                                                  'assets/images/foto_punto_reticolo.jpg',
-                                                  fit: BoxFit.cover,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 5,
+                                                vertical: 4.5,
+                                              ),
+                                              color: (hasRefA
+                                                      ? AppColors.crosshairRed
+                                                      : const Color(0xFF171412))
+                                                  .withValues(alpha: 0.96),
+                                              child: Text(
+                                                hasRefA
+                                                    ? reticleAcquiredLabel
+                                                    : reticlePhotoLabel,
+                                                textAlign: TextAlign.center,
+                                                maxLines: 3,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10.8,
+                                                  fontWeight: FontWeight.w900,
+                                                  height: 1.15,
+                                                  letterSpacing: 0.2,
                                                 ),
                                               ),
-                                      ),
-                                      Positioned(
-                                        top: 0,
-                                        left: 0,
-                                        right: 0,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 5,
-                                            vertical: 4,
-                                          ),
-                                          color: (hasRefA
-                                                  ? AppColors.crosshairRed
-                                                  : AppColors.lightOnSurface)
-                                              .withValues(alpha: 0.84),
-                                          child: Text(
-                                            hasRefA
-                                                ? 'FOTO ACQUISITA'
-                                                : 'FOTO PUNTO\nAL RETICOLO',
-                                            textAlign: TextAlign.center,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w800,
-                                              height: 1.12,
-                                              letterSpacing: 0.2,
                                             ),
-                                          ),
+                                            Expanded(
+                                              child: hasRefA
+                                                  ? buildMediaImage(
+                                                      refAImg,
+                                                      fit: BoxFit.cover,
+                                                    )
+                                                  : Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                        2,
+                                                      ),
+                                                      child: Opacity(
+                                                        opacity: widget.isClosed
+                                                            ? 0.55
+                                                            : 1.0,
+                                                        child: Image.asset(
+                                                          'assets/images/foto_punto_reticolo.jpg',
+                                                          fit: BoxFit.contain,
+                                                        ),
+                                                      ),
+                                                    ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                       Positioned.fill(
@@ -1019,8 +1048,10 @@ class _CapturePaneState extends State<CapturePane> {
                                                       builder: (_) =>
                                                           PhotoPreviewDialog(
                                                         imagePath: refAImg,
-                                                        title:
-                                                            'Foto punto al reticolo',
+                                                        title: pointName
+                                                                .isNotEmpty
+                                                            ? 'Foto del punto $pointName con reticolo'
+                                                            : 'Foto del punto rilevato con reticolo',
                                                       ),
                                                     )
                                                 : (!widget.isClosed
@@ -1218,7 +1249,7 @@ class _PlanIconSelectorTile extends StatelessWidget {
                   ),
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 1.5),
+                    padding: const EdgeInsets.symmetric(vertical: 2),
                     color: selected
                         ? AppColors.stationBlue
                         : scheme.surfaceContainerHigh,
@@ -1228,11 +1259,9 @@ class _PlanIconSelectorTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 9.5,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: selected
-                            ? Colors.white
-                            : scheme.onSurfaceVariant,
+                        color: selected ? Colors.white : scheme.onSurface,
                       ),
                     ),
                   ),
@@ -1279,9 +1308,9 @@ class _QuickCheckChip extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurfaceVariant,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface.withValues(alpha: 0.8),
                 ),
               ),
               Text(
@@ -1290,7 +1319,7 @@ class _QuickCheckChip extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: AppTheme.fontMono,
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: scheme.primary,
                 ),

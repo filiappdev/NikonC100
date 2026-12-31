@@ -29,6 +29,7 @@ class CameraCaptureScreen extends StatefulWidget {
     required this.onClose,
     this.planNumber = 1,
     this.initialCrosshairParams = const CrosshairParams(),
+    this.targetPointName = '',
   });
 
   final CameraCaptureMode mode;
@@ -40,6 +41,7 @@ class CameraCaptureScreen extends StatefulWidget {
   final VoidCallback onClose;
   final int planNumber;
   final CrosshairParams initialCrosshairParams;
+  final String targetPointName;
 
   @override
   State<CameraCaptureScreen> createState() => _CameraCaptureScreenState();
@@ -613,10 +615,13 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final trimmedTarget = widget.targetPointName.trim();
     final titleText = switch (widget.mode) {
       CameraCaptureMode.screenOcr => 'Schermo Nikon C-100 (VD / HA / HD)',
       CameraCaptureMode.refDaCrosshair => 'Collima Rif. punto DAL PUNTO',
-      CameraCaptureMode.refACrosshair => 'Collima Foto punto al reticolo',
+      CameraCaptureMode.refACrosshair => trimmedTarget.isNotEmpty
+          ? 'Foto punto $trimmedTarget con reticolo'
+          : 'Foto punto rilevato con reticolo',
       CameraCaptureMode.plan => 'Carica Planimetria ${widget.planNumber}',
     };
 
@@ -1632,7 +1637,7 @@ class _LcdGuidePainter extends CustomPainter {
     // [SCAN] badge text on top edge (laid out first to avoid overlapping camera icon)
     final scanTp = TextPainter(
       text: const TextSpan(
-        text: '[SCAN',
+        text: '[SCAN]',
         style: TextStyle(
           color: orange,
           fontSize: 9.5,

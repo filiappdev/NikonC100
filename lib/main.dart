@@ -467,6 +467,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
         planNumber: capture.planNumber,
         distoModel: vm.settings.distoModel,
         initialCrosshairParams: initialCrosshair,
+        targetPointName: vm.draft.toPoint.trim(),
         onScreenBurstCaptured: (primaryPath, burstPaths) async {
           setState(() => _activeCameraCapture = null);
           await vm.onScreenPhotoPicked(

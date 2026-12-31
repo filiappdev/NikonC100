@@ -1374,6 +1374,7 @@ class SurveyViewModel extends ChangeNotifier {
       isDa: isDa,
       rawPath: rawPath,
       initialParams: initialParams,
+      pointName: isDa ? _draft.fromPoint.trim() : _draft.toPoint.trim(),
     );
     notifyListeners();
   }
@@ -1386,6 +1387,7 @@ class SurveyViewModel extends ChangeNotifier {
       isDa: isDa,
       rawPath: rawPath,
       initialParams: params,
+      pointName: isDa ? _draft.fromPoint.trim() : _draft.toPoint.trim(),
     );
     notifyListeners();
   }

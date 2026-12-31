@@ -821,9 +821,9 @@ class _StationRow extends StatelessWidget {
                                     ),
                                     color: hasPin
                                         ? AppColors.crosshairRed
-                                            .withValues(alpha: 0.92)
+                                            .withValues(alpha: 0.94)
                                         : AppColors.lightOnSurface
-                                            .withValues(alpha: 0.82),
+                                            .withValues(alpha: 0.92),
                                     child: Text(
                                       hasPin
                                           ? 'RIFERITA IN\nPLANIMETRIA'
@@ -833,8 +833,8 @@ class _StationRow extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
                                         height: 1.15,
                                         letterSpacing: 0.2,
                                       ),

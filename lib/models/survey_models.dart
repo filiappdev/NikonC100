@@ -607,12 +607,14 @@ class CrosshairEditTarget {
     required this.rawPath,
     required this.initialParams,
     this.existingPointId,
+    this.pointName = '',
   });
 
   final bool isDa;
   final String rawPath;
   final CrosshairParams initialParams;
   final int? existingPointId;
+  final String pointName;
 }
 
 class PlanExistingMarker {
