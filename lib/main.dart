@@ -188,10 +188,16 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
     final signedIn = vm.userId != null;
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
     final isCurrentlyDark = Theme.of(context).brightness == Brightness.dark;
+    final compactIconStyle = IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      minimumSize: const Size(34, 34),
+      padding: const EdgeInsets.all(6),
+    );
 
     return AppBar(
       toolbarHeight: 62,
-      titleSpacing: 10,
+      titleSpacing: 8,
       title: Row(
         children: [
           ClipRRect(
@@ -210,24 +216,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(3),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  'assets/images/filmec_logo.jpg',
-                  width: 34,
-                  height: 34,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,7 +225,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                 const Text(
                   'Stazione Totale',
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                     letterSpacing: 0.1,
@@ -265,10 +254,13 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
             HapticFeedback.selectionClick();
             showUserManualModal(context);
           },
-          icon: const Icon(Icons.menu_book_outlined, color: Colors.white),
+          icon: const Icon(
+            Icons.menu_book_outlined,
+            color: Colors.white,
+            size: 21,
+          ),
           tooltip: 'Manuale operativo',
-          padding: const EdgeInsets.all(6),
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          style: compactIconStyle,
         ),
         IconButton(
           onPressed: () {
@@ -280,10 +272,10 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                 ? Icons.light_mode_outlined
                 : Icons.dark_mode_outlined,
             color: Colors.white,
+            size: 21,
           ),
           tooltip: 'Cambia tema Chiaro/Scuro',
-          padding: const EdgeInsets.all(6),
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          style: compactIconStyle,
         ),
         IconButton(
           onPressed: () {
@@ -293,14 +285,17 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
           icon: Badge(
             isLabelVisible: vm.projects.length > 1,
             label: Text('${vm.projects.length}'),
-            child: const Icon(Icons.folder_open_outlined, color: Colors.white),
+            child: const Icon(
+              Icons.folder_open_outlined,
+              color: Colors.white,
+              size: 21,
+            ),
           ),
           tooltip: 'Archivio Cantieri',
-          padding: const EdgeInsets.all(6),
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          style: compactIconStyle,
         ),
         Padding(
-          padding: const EdgeInsets.only(right: 8, left: 2),
+          padding: const EdgeInsets.only(right: 4, left: 2),
           child: signedIn
               ? PopupMenuButton<String>(
                   tooltip: vm.userEmail ?? 'Account Google',
@@ -371,8 +366,10 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white.withValues(alpha: 0.22),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
                     ),
@@ -386,14 +383,36 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text(
-                          'Accedi',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                      : const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Accedi',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                 ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: 8, left: 2),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(3),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/images/filmec_logo.jpg',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );

@@ -1642,7 +1642,7 @@ class _LcdGuidePainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    final scanLeft = cx - 15 - scanTp.width;
+    final scanLeft = cx - 18 - scanTp.width;
     scanTp.paint(canvas, Offset(scanLeft, topRulerY - scanTp.height / 2 + 1));
 
     final topSegStartL = outerLeft + bracketLen + 8;
