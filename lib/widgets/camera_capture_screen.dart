@@ -1523,7 +1523,31 @@ class _LcdGuidePainter extends CustomPainter {
       dimPaint,
     );
 
-    // Outer orange frame without internal dashed dividers
+    // Inner LCD background fill
+    final bgFill = Paint()
+      ..color = const Color(0xFFC7C5B5).withValues(alpha: 0.32)
+      ..style = PaintingStyle.fill;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(lcdRect, const Radius.circular(10)),
+      bgFill,
+    );
+
+    // Subtle grid lines inside LCD screen (matching esempio_griglia.jpg)
+    final gridPaint = Paint()
+      ..color = AppColors.distoOrange.withValues(alpha: 0.28)
+      ..strokeWidth = 1.0;
+    const cols = 5;
+    const rows = 4;
+    for (var c = 1; c < cols; c++) {
+      final gx = left + (boxW * c / cols);
+      canvas.drawLine(Offset(gx, top + 4), Offset(gx, top + boxH - 4), gridPaint);
+    }
+    for (var r = 1; r < rows; r++) {
+      final gy = top + (boxH * r / rows);
+      canvas.drawLine(Offset(left + 4, gy), Offset(left + boxW - 4, gy), gridPaint);
+    }
+
+    // Outer orange frame
     final framePaint = Paint()
       ..color = AppColors.distoOrange
       ..style = PaintingStyle.stroke
@@ -1560,7 +1584,7 @@ class _LcdGuidePainter extends CustomPainter {
     if (top > 24) {
       final tp = TextPainter(
         text: const TextSpan(
-          text: 'Inquadra il display (VD · HA · HD)',
+          text: 'Inquadra il display (VD · HA · HD) con griglia',
           style: TextStyle(
             color: AppColors.nikonYellow,
             fontSize: 11.5,

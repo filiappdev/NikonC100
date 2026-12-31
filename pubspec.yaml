@@ -43,6 +43,7 @@ flutter:
     - assets/images/img_app_icon_fg.png
     - assets/images/reticle_crosshair.png
     - assets/images/foto_strumento_nikon_c100.png
+    - assets/images/filmec_logo.jpg
     - assets/firebase-applet-config.json
   fonts:
     - family: PlusJakartaSans

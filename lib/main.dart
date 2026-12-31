@@ -203,14 +203,31 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                 borderRadius: BorderRadius.circular(8),
                 child: Image.asset(
                   'assets/images/foto_strumento_nikon_c100.png',
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   fit: BoxFit.cover,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(3),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/images/filmec_logo.jpg',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

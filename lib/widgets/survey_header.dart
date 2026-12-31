@@ -396,64 +396,6 @@ class _SurveyHeaderState extends State<SurveyHeader> {
             Row(
               children: [
                 const Icon(
-                  Icons.change_history_rounded,
-                  size: 18,
-                  color: AppColors.crosshairRed,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Stazioni (${widget.stations.length})',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                ),
-                if (!isClosed)
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      widget.onAddStation();
-                    },
-                    icon: const Icon(Icons.add, size: 17),
-                    label: const Text('Stazione'),
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            for (var i = 0; i < widget.stations.length; i++) ...[
-              _StationRow(
-                index: i,
-                station: widget.stations[i],
-                nameController: _stationNameCtrls[i],
-                heightController: _stationHeightCtrls[i],
-                groundController: _stationGroundCtrls[i],
-                computedGroundHint: i < widget.computedStationGrounds.length
-                    ? widget.computedStationGrounds[i].toStringAsFixed(2)
-                    : '0.00',
-                enabled: !isClosed,
-                hasAnyPlan: hasAnyPlan,
-                canDelete: widget.stations.length > 1,
-                onNameChanged: (val) =>
-                    widget.onStationChanged(i, name: val),
-                onHeightChanged: (val) =>
-                    widget.onStationChanged(i, height: val),
-                onGroundChanged: (val) =>
-                    widget.onStationChanged(i, groundElevation: val),
-                onPinTap: () => widget.onOpenStationPlanPin(i),
-                onDelete: () => widget.onRemoveStation(i),
-              ),
-              if (i < widget.stations.length - 1) const SizedBox(height: 8),
-            ],
-            const Divider(height: 24),
-            Row(
-              children: [
-                const Icon(
                   Icons.map_outlined,
                   size: 18,
                   color: AppColors.stationBlue,
@@ -522,6 +464,64 @@ class _SurveyHeaderState extends State<SurveyHeader> {
               ),
               if (i + 2 < widget.planImgPaths.length) const SizedBox(height: 10),
             ],
+            const Divider(height: 24),
+            Row(
+              children: [
+                const Icon(
+                  Icons.change_history_rounded,
+                  size: 18,
+                  color: AppColors.crosshairRed,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Stazioni (${widget.stations.length})',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                if (!isClosed)
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onAddStation();
+                    },
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Stazione'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < widget.stations.length; i++) ...[
+              _StationRow(
+                index: i,
+                station: widget.stations[i],
+                nameController: _stationNameCtrls[i],
+                heightController: _stationHeightCtrls[i],
+                groundController: _stationGroundCtrls[i],
+                computedGroundHint: i < widget.computedStationGrounds.length
+                    ? widget.computedStationGrounds[i].toStringAsFixed(2)
+                    : '0.00',
+                enabled: !isClosed,
+                hasAnyPlan: hasAnyPlan,
+                canDelete: widget.stations.length > 1,
+                onNameChanged: (val) =>
+                    widget.onStationChanged(i, name: val),
+                onHeightChanged: (val) =>
+                    widget.onStationChanged(i, height: val),
+                onGroundChanged: (val) =>
+                    widget.onStationChanged(i, groundElevation: val),
+                onPinTap: () => widget.onOpenStationPlanPin(i),
+                onDelete: () => widget.onRemoveStation(i),
+              ),
+              if (i < widget.stations.length - 1) const SizedBox(height: 8),
+            ],
           ],
         ),
       ),
@@ -577,6 +577,7 @@ class _StationRow extends StatelessWidget {
             Row(
               children: [
                 Expanded(
+                  flex: 5,
                   child: TextField(
                     controller: nameController,
                     enabled: enabled,
@@ -588,25 +589,46 @@ class _StationRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                IconButton.filledTonal(
-                  onPressed: enabled ? onPinTap : null,
-                  style: IconButton.styleFrom(
-                    backgroundColor: hasPin
-                        ? AppColors.crosshairRed
-                        : (hasAnyPlan
-                            ? AppColors.crosshairRed.withValues(alpha: 0.14)
-                            : null),
-                    foregroundColor: hasPin
-                        ? Colors.white
-                        : (hasAnyPlan ? AppColors.crosshairRed : null),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 6,
+                  child: OutlinedButton.icon(
+                    onPressed: enabled ? onPinTap : null,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: hasPin
+                          ? AppColors.crosshairRed.withValues(alpha: 0.16)
+                          : (hasAnyPlan
+                              ? AppColors.crosshairRed.withValues(alpha: 0.08)
+                              : null),
+                      foregroundColor: hasPin
+                          ? AppColors.crosshairRed
+                          : scheme.onSurface,
+                      side: BorderSide(
+                        color: hasPin
+                            ? AppColors.crosshairRed
+                            : scheme.outlineVariant,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: Icon(
+                      Icons.change_history_rounded,
+                      size: 16,
+                      color: AppColors.crosshairRed,
+                    ),
+                    label: Text(
+                      hasPin ? 'Riferita' : 'Riferisci in planimetria',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  icon: const Icon(Icons.change_history_rounded, size: 20),
-                  tooltip: hasPin
-                      ? 'Modifica simbolo rosso su Plan ${station.planIndex}'
-                      : 'Posiziona simbolo rosso su planimetria',
                 ),
-                if (canDelete && enabled)
+                if (canDelete && enabled) ...[
+                  const SizedBox(width: 4),
                   IconButton(
                     onPressed: onDelete,
                     icon: Icon(
@@ -615,7 +637,10 @@ class _StationRow extends StatelessWidget {
                       color: scheme.error,
                     ),
                     tooltip: 'Rimuovi stazione',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 8),
