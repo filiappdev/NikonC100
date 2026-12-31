@@ -20,12 +20,12 @@ class TotalStationOcrResult {
   bool get isEmpty => ha.isEmpty && hd.isEmpty && vd.isEmpty;
 }
 
-// Standard HD44780 / KS0066 5x7 dot-matrix LCD glyphs used on the Nikon C-100 display
+// Exact 5x7 dot-matrix LCD glyphs for the Nikon C-100 display
 const Map<String, List<String>> _hd44780Glyphs = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
   '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
-  '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
-  '3': ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
+  '2': ['01110', '10001', '00001', '00110', '01000', '10000', '11111'],
+  '3': ['01110', '10001', '00001', '00110', '00001', '10001', '01110'],
   '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
   '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
   '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
@@ -38,8 +38,48 @@ const Map<String, List<String>> _hd44780Glyphs = {
   'A': ['01110', '10001', '10001', '10001', '11111', '10001', '10001'],
   'G': ['01110', '10001', '10000', '10111', '10001', '10001', '01111'],
   'm': ['00000', '00000', '11010', '10101', '10101', '10001', '10001'],
+  'M': ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  'S': ['01110', '10001', '10000', '01110', '00001', '10001', '01110'],
+  'R': ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
   ':': ['00000', '01100', '01100', '00000', '01100', '01100', '00000'],
 };
+
+final Map<String, Float64List> _glyphUnitTemplates = {
+  for (final entry in _hd44780Glyphs.entries)
+    entry.key: _buildZeroMeanUnitTemplate(entry.value),
+};
+
+Float64List _buildZeroMeanUnitTemplate(List<String> rows) {
+  final raw = Float64List(35);
+  var sum = 0.0;
+  for (var r = 0; r < 7; r++) {
+    for (var c = 0; c < 5; c++) {
+      final v = rows[r][c] == '1' ? 1.0 : 0.0;
+      raw[r * 5 + c] = v;
+      sum += v;
+    }
+  }
+  final mean = sum / 35.0;
+  var normSq = 0.0;
+  for (var i = 0; i < 35; i++) {
+    final centered = raw[i] - mean;
+    raw[i] = centered;
+    normSq += centered * centered;
+  }
+  final invNorm = 1.0 / math.sqrt(math.max(1e-6, normSq));
+  for (var i = 0; i < 35; i++) {
+    raw[i] *= invNorm;
+  }
+  return raw;
+}
+
+class _ClaheRegionData {
+  const _ClaheRegionData(this.width, this.height, this.claheGray, this.avgRawLum);
+  final int width;
+  final int height;
+  final Uint8List claheGray;
+  final double avgRawLum;
+}
 
 class _BinaryLcdImage {
   const _BinaryLcdImage(this.width, this.height, this.bin);
@@ -63,6 +103,12 @@ class _DotMatrixResult {
   final int matchedLabels;
 }
 
+class _DotMatrixOutcome {
+  const _DotMatrixOutcome({this.reading, this.primaryBinary});
+  final TotalStationOcrResult? reading;
+  final _BinaryLcdImage? primaryBinary;
+}
+
 class DistoOcrProcessor {
   Future<TotalStationOcrResult> extractTotalStationReading(
     String imagePath,
@@ -71,7 +117,25 @@ class DistoOcrProcessor {
     return extractTotalStationReadingFromFrames([imagePath], model);
   }
 
-  /// Regola 4: voto temporale su 3-5 frame per scartare i glitch dei singoli fotogrammi bui.
+  static bool _isCompleteReading(TotalStationOcrResult r) {
+    return r.vd.contains('.') && r.ha.isNotEmpty && r.hd.contains('.');
+  }
+
+  static bool _readingsAgree(TotalStationOcrResult a, TotalStationOcrResult b) {
+    if (!_isCompleteReading(a) || !_isCompleteReading(b)) return false;
+    final vdA = double.tryParse(a.vd);
+    final vdB = double.tryParse(b.vd);
+    final hdA = double.tryParse(a.hd);
+    final hdB = double.tryParse(b.hd);
+    if (vdA == null || vdB == null || hdA == null || hdB == null) return false;
+    if ((vdA - vdB).abs() > 0.0005 || (hdA - hdB).abs() > 0.0005) {
+      return false;
+    }
+    return a.ha.replaceAll(RegExp(r'\s+'), '').toUpperCase() ==
+        b.ha.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+  }
+
+  /// Regola 4: voto temporale su 3-5 frame con uscita rapida su accordo certo tra i primi 2 frame.
   Future<TotalStationOcrResult> extractTotalStationReadingFromFrames(
     List<String> imagePaths,
     DistoModel model,
@@ -89,6 +153,13 @@ class DistoOcrProcessor {
       final res = await _extractSingleFrameScored(path, model);
       if (!res.reading.isEmpty) {
         frameResults.add(res);
+        // Fast exit: once 2 high-confidence frames read the exact same VD, HA and HD, return immediately
+        if (frameResults.length == 2 &&
+            frameResults[0].score >= 11.0 &&
+            frameResults[1].score >= 11.0 &&
+            _readingsAgree(frameResults[0].reading, frameResults[1].reading)) {
+          return frameResults[0].reading;
+        }
       }
     }
 
@@ -120,14 +191,34 @@ class DistoOcrProcessor {
     final decoded = img.decodeImage(bytes);
     final oriented = decoded != null ? img.bakeOrientation(decoded) : null;
 
-    // Fast offline primary path: CLAHE + dual-polarity Nikon C-100 HD44780 5x7 reader.
-    TotalStationOcrResult? dotMatrixHit;
+    TotalStationOcrResult mergePasses() {
+      passes.sort((a, b) => b.score.compareTo(a.score));
+      final best = passes.isNotEmpty
+          ? passes.first.reading
+          : const TotalStationOcrResult();
+      String firstNonEmpty(String Function(TotalStationOcrResult r) pick) {
+        final primary = pick(best);
+        if (primary.isNotEmpty) return primary;
+        for (final p in passes) {
+          final v = pick(p.reading);
+          if (v.isNotEmpty) return v;
+        }
+        return '';
+      }
+      return TotalStationOcrResult(
+        vd: firstNonEmpty((r) => r.vd),
+        ha: firstNonEmpty((r) => r.ha),
+        hd: firstNonEmpty((r) => r.hd),
+      );
+    }
+
+    // Fast offline primary path: single-CLAHE dual-polarity Nikon C-100 5x7 dot-matrix reader.
+    _BinaryLcdImage? cachedPrimaryBinary;
     if (oriented != null) {
-      dotMatrixHit = _tryNikonDotMatrix(oriented);
-      if (dotMatrixHit != null &&
-          dotMatrixHit.vd.contains('.') &&
-          dotMatrixHit.ha.isNotEmpty &&
-          dotMatrixHit.hd.contains('.')) {
+      final dm = _tryNikonDotMatrixWithCache(oriented);
+      cachedPrimaryBinary = dm.primaryBinary;
+      final dotMatrixHit = dm.reading;
+      if (dotMatrixHit != null && _isCompleteReading(dotMatrixHit)) {
         return _ParsedPass(dotMatrixHit, 14.0);
       }
       if (dotMatrixHit != null && !dotMatrixHit.isEmpty) {
@@ -135,9 +226,12 @@ class DistoOcrProcessor {
       }
     }
 
-    // Pass 1: CLAHE + local adaptive thresholding (auto-inverted if light-on-dark LCD)
+    // Pass 1: CLAHE + local adaptive thresholding (reusing primaryBinary if computed)
     if (oriented != null) {
-      final prepAdaptiveBytes = _encodeAdaptivePreprocessed(oriented);
+      final prepAdaptiveBytes = _encodeAdaptivePreprocessed(
+        oriented,
+        cachedBinary: cachedPrimaryBinary,
+      );
       if (prepAdaptiveBytes != null) {
         final res = await recognizeTextFromImageBytes(
           prepAdaptiveBytes,
@@ -145,11 +239,12 @@ class DistoOcrProcessor {
         );
         final parsed = _parseRecognized(res);
         passes.add(parsed);
-        if (parsed.reading.vd.contains('.') &&
-            parsed.reading.ha.isNotEmpty &&
-            parsed.reading.hd.contains('.') &&
-            parsed.score >= 10) {
+        if (_isCompleteReading(parsed.reading) && parsed.score >= 10) {
           return parsed;
+        }
+        final combined = mergePasses();
+        if (_isCompleteReading(combined)) {
+          return _ParsedPass(combined, 11.5);
         }
       }
     }
@@ -196,6 +291,10 @@ class DistoOcrProcessor {
               bandScore,
             ),
           );
+          final combined = mergePasses();
+          if (_isCompleteReading(combined)) {
+            return _ParsedPass(combined, 11.0);
+          }
         }
       }
     }
@@ -214,11 +313,12 @@ class DistoOcrProcessor {
         );
         final parsed = _parseRecognized(res);
         passes.add(parsed);
-        if (parsed.reading.vd.contains('.') &&
-            parsed.reading.ha.isNotEmpty &&
-            parsed.reading.hd.contains('.') &&
-            parsed.score >= 10) {
+        if (_isCompleteReading(parsed.reading) && parsed.score >= 10) {
           return parsed;
+        }
+        final combined = mergePasses();
+        if (_isCompleteReading(combined)) {
+          return _ParsedPass(combined, 10.5);
         }
       }
     }
@@ -227,11 +327,12 @@ class DistoOcrProcessor {
     final origRes = await recognizeTextFromImageBytes(bytes, ext: 'jpg');
     final origParsed = _parseRecognized(origRes);
     passes.add(origParsed);
-    if (origParsed.reading.vd.contains('.') &&
-        origParsed.reading.ha.isNotEmpty &&
-        origParsed.reading.hd.contains('.') &&
-        origParsed.score >= 10) {
+    if (_isCompleteReading(origParsed.reading) && origParsed.score >= 10) {
       return origParsed;
+    }
+    final combinedAfterOrig = mergePasses();
+    if (_isCompleteReading(combinedAfterOrig)) {
+      return _ParsedPass(combinedAfterOrig, 10.0);
     }
 
     // Pass 5: CLAHE + Otsu binary with polarity auto-inversion
@@ -250,27 +351,8 @@ class DistoOcrProcessor {
       }
     }
 
-    passes.sort((a, b) => b.score.compareTo(a.score));
-    final best = passes.isNotEmpty
-        ? passes.first.reading
-        : const TotalStationOcrResult();
+    final merged = mergePasses();
     final bestScore = passes.isNotEmpty ? passes.first.score : 0.0;
-
-    String firstNonEmpty(String Function(TotalStationOcrResult r) pick) {
-      final primary = pick(best);
-      if (primary.isNotEmpty) return primary;
-      for (final p in passes) {
-        final v = pick(p.reading);
-        if (v.isNotEmpty) return v;
-      }
-      return '';
-    }
-
-    final merged = TotalStationOcrResult(
-      vd: firstNonEmpty((r) => r.vd),
-      ha: firstNonEmpty((r) => r.ha),
-      hd: firstNonEmpty((r) => r.hd),
-    );
     return _ParsedPass(merged, bestScore);
   }
 
@@ -433,7 +515,7 @@ class DistoOcrProcessor {
     return out;
   }
 
-  Uint8List _extractClaheGrayFromRegion(
+  _ClaheRegionData _extractClaheDataFromRegion(
     img.Image src,
     int rx,
     int ry,
@@ -466,16 +548,22 @@ class DistoOcrProcessor {
             interpolation: img.Interpolation.linear,
           );
 
-    final gray = Uint8List(width * height);
+    final total = width * height;
+    final gray = Uint8List(total);
+    var lumSum = 0;
     for (var y = 0; y < height; y++) {
       final rowOff = y * width;
       for (var x = 0; x < width; x++) {
         final px = resized.getPixel(x, y);
-        gray[rowOff + x] =
+        final lum =
             (0.299 * px.r + 0.587 * px.g + 0.114 * px.b).round().clamp(0, 255);
+        gray[rowOff + x] = lum;
+        lumSum += lum;
       }
     }
-    return _applyClahe(gray, width, height);
+    final avgRawLum = total > 0 ? lumSum / total : 128.0;
+    final claheGray = _applyClahe(gray, width, height);
+    return _ClaheRegionData(width, height, claheGray, avgRawLum);
   }
 
   /// Local adaptive mean thresholding using CLAHE grayscale + integral image.
@@ -490,15 +578,7 @@ class DistoOcrProcessor {
     int targetW = 960,
     bool? forceInvertPolarity,
   }) {
-    final safeX = rx.clamp(0, math.max(0, src.width - 1)).toInt();
-    final safeY = ry.clamp(0, math.max(0, src.height - 1)).toInt();
-    final safeW = rw.clamp(1, src.width - safeX).toInt();
-    final safeH = rh.clamp(1, src.height - safeY).toInt();
-    final scale = targetW / math.max(1, safeW);
-    final width = math.max(64, (safeW * scale).round());
-    final height = math.max(32, (safeH * scale).round());
-
-    final claheGray = _extractClaheGrayFromRegion(
+    final claheData = _extractClaheDataFromRegion(
       src,
       rx,
       ry,
@@ -509,47 +589,33 @@ class DistoOcrProcessor {
 
     if (forceInvertPolarity != null) {
       return _binarizeClaheGray(
-        claheGray,
-        width,
-        height,
+        claheData.claheGray,
+        claheData.width,
+        claheData.height,
         ratio: ratio,
         invertPolarity: forceInvertPolarity,
       );
     }
 
     final normal = _binarizeClaheGray(
-      claheGray,
-      width,
-      height,
+      claheData.claheGray,
+      claheData.width,
+      claheData.height,
       ratio: ratio,
       invertPolarity: false,
     );
 
-    // Compute mean raw luminance directly on source ROI without allocating an intermediate crop:
-    // if dark backlit background or normal ink density looks inverted (>36% black), evaluate inverted polarity.
-    var lumSum = 0;
-    var lumSamples = 0;
-    final stepX = math.max(1, safeW ~/ 48);
-    final stepY = math.max(1, safeH ~/ 24);
-    for (var y = safeY; y < safeY + safeH; y += stepY) {
-      for (var x = safeX; x < safeX + safeW; x += stepX) {
-        final px = src.getPixel(x, y);
-        lumSum += (0.299 * px.r + 0.587 * px.g + 0.114 * px.b).round();
-        lumSamples++;
-      }
-    }
-    final avgRawLum = lumSamples > 0 ? lumSum / lumSamples : 128.0;
     var normalInk = 0;
     for (final v in normal.bin) {
       if (v != 0) normalInk++;
     }
     final normalDensity = normalInk / math.max(1, normal.bin.length);
 
-    if (avgRawLum < 92.0 || normalDensity > 0.36) {
+    if (claheData.avgRawLum < 92.0 || normalDensity > 0.36) {
       final inverted = _binarizeClaheGray(
-        claheGray,
-        width,
-        height,
+        claheData.claheGray,
+        claheData.width,
+        claheData.height,
         ratio: ratio,
         invertPolarity: true,
       );
@@ -632,15 +698,118 @@ class DistoOcrProcessor {
     return _BinaryLcdImage(width, height, bin);
   }
 
+  /// Fast bright-LCD bounding box detector for uncropped full-body photos (dark bezel + bright LCD glass).
+  List<int>? _detectBrightLcdBox(img.Image src) {
+    final sw = src.width;
+    final sh = src.height;
+    if (sw < 160 || sh < 120) return null;
+
+    const gridW = 72;
+    const gridH = 72;
+    final grid = Float64List(gridW * gridH);
+    final vals = <double>[];
+    for (var gy = 0; gy < gridH; gy++) {
+      final sy = ((gy + 0.5) * sh / gridH).floor().clamp(0, sh - 1);
+      for (var gx = 0; gx < gridW; gx++) {
+        final sx = ((gx + 0.5) * sw / gridW).floor().clamp(0, sw - 1);
+        final px = src.getPixel(sx, sy);
+        // Weight green higher since backlit/daylight Nikon LCD glass peaks in G/Y
+        final lum = 0.25 * px.r + 0.60 * px.g + 0.15 * px.b;
+        grid[gy * gridW + gx] = lum;
+        vals.add(lum);
+      }
+    }
+
+    vals.sort();
+    final p25 = vals[(vals.length * 0.25).floor()];
+    final p65 = vals[(vals.length * 0.65).floor()];
+    final p95 = vals[(vals.length * 0.95).floor()];
+    // Must have real dark bezel vs bright LCD contrast
+    if (p95 - p25 < 38.0) return null;
+
+    final thr = math.max(p65, p25 + 0.45 * (p95 - p25));
+    final rowBright = Int32List(gridH);
+    final colBright = Int32List(gridW);
+    for (var gy = 2; gy < gridH - 2; gy++) {
+      for (var gx = 2; gx < gridW - 2; gx++) {
+        if (grid[gy * gridW + gx] >= thr) {
+          rowBright[gy]++;
+          colBright[gx]++;
+        }
+      }
+    }
+
+    List<int> bestContiguous(Int32List counts, int len, int minActive) {
+      var bestS = -1;
+      var bestE = -1;
+      var bestSum = 0;
+      var s = -1;
+      var curSum = 0;
+      var gap = 0;
+      for (var i = 0; i < len; i++) {
+        if (counts[i] >= minActive) {
+          if (s < 0) {
+            s = i;
+            curSum = 0;
+          }
+          curSum += counts[i];
+          gap = 0;
+        } else if (s >= 0) {
+          gap++;
+          if (gap > 2) {
+            final e = i - gap + 1;
+            if (curSum > bestSum) {
+              bestSum = curSum;
+              bestS = s;
+              bestE = e;
+            }
+            s = -1;
+          }
+        }
+      }
+      if (s >= 0) {
+        final e = len - gap;
+        if (curSum > bestSum) {
+          bestS = s;
+          bestE = e;
+        }
+      }
+      return [bestS, bestE];
+    }
+
+    final ySpan = bestContiguous(rowBright, gridH, (gridW * 0.16).round());
+    final xSpan = bestContiguous(colBright, gridW, (gridH * 0.10).round());
+    if (ySpan[0] < 0 || xSpan[0] < 0) return null;
+
+    final padX = math.max(1, (gridW * 0.03).round());
+    final padY = math.max(1, (gridH * 0.03).round());
+    final gx0 = math.max(0, xSpan[0] - padX);
+    final gx1 = math.min(gridW, xSpan[1] + padX);
+    final gy0 = math.max(0, ySpan[0] - padY);
+    final gy1 = math.min(gridH, ySpan[1] + padY);
+
+    final rx = (gx0 * sw / gridW).floor();
+    final ry = (gy0 * sh / gridH).floor();
+    final rw = ((gx1 - gx0) * sw / gridW).ceil();
+    final rh = ((gy1 - gy0) * sh / gridH).ceil();
+
+    final areaFrac = (rw * rh) / math.max(1, sw * sh);
+    final aspect = rw / math.max(1, rh);
+    if (areaFrac < 0.08 || areaFrac > 0.88 || aspect < 1.0 || aspect > 3.4) {
+      return null;
+    }
+    return [rx, ry, rw, rh];
+  }
+
+  /// Scans full vertical ROI (0.02..0.98) so VD, HA, HD are found regardless of framing.
   List<List<int>> _findLcdRowBands(_BinaryLcdImage lcd) {
     final w = lcd.width;
     final h = lcd.height;
     final bin = lcd.bin;
-    final x0 = (w * 0.06).round();
-    final x1 = (w * 0.94).round();
-    // Strictly restrict to top 3 rows (VD, HA, HD) and exclude Row 4 (MSR 1/5 BAT)
-    final yStart = (h * 0.08).round();
-    final yEnd = (h * 0.74).round();
+    final x0 = (w * 0.03).round();
+    final x1 = (w * 0.97).round();
+    final yStart = (h * 0.02).round();
+    final yEnd = (h * 0.98).round();
 
     final rowSums = Int32List(h);
     for (var y = yStart; y < yEnd; y++) {
@@ -652,11 +821,27 @@ class DistoOcrProcessor {
       rowSums[y] = s;
     }
 
-    final thresh = math.max(12, ((x1 - x0) * 0.025).round());
+    final thresh = math.max(10, ((x1 - x0) * 0.022).round());
+    final maxRowGap = math.max(2, (h * 0.015).round());
     final bands = <List<int>>[];
     var inBand = false;
     var bStart = 0;
     var gap = 0;
+
+    void emitBand(int startY, int endY) {
+      var sY = startY;
+      var eY = endY;
+      while (sY < eY && rowSums[sY] < thresh) {
+        sY++;
+      }
+      while (eY > sY && rowSums[eY - 1] < thresh) {
+        eY--;
+      }
+      final bh = eY - sY;
+      if (bh >= h * 0.055 && bh <= h * 0.42) {
+        bands.add([sY, eY]);
+      }
+    }
 
     for (var y = yStart; y < yEnd; y++) {
       if (rowSums[y] >= thresh) {
@@ -667,20 +852,14 @@ class DistoOcrProcessor {
         gap = 0;
       } else if (inBand) {
         gap++;
-        if (gap > 6) {
-          final bEnd = y - gap;
-          if (bEnd - bStart >= h * 0.08) {
-            bands.add([bStart, bEnd + 1]);
-          }
+        if (gap > maxRowGap) {
+          emitBand(bStart, y - gap + 1);
           inBand = false;
         }
       }
     }
     if (inBand) {
-      final bEnd = yEnd - gap - 1;
-      if (bEnd - bStart >= h * 0.08) {
-        bands.add([bStart, bEnd + 1]);
-      }
+      emitBand(bStart, yEnd - gap);
     }
 
     return bands;
@@ -696,7 +875,10 @@ class DistoOcrProcessor {
     final w = lcd.width;
     final bin = lcd.bin;
     final ch = ry1 - ry0;
-    final colSums = Int32List(x1 - x0);
+    final spanLen = x1 - x0;
+    if (spanLen <= 0 || ch <= 0) return const [];
+
+    final colSums = Int32List(spanLen);
     for (var x = x0; x < x1; x++) {
       var s = 0;
       for (var y = ry0; y < ry1; y++) {
@@ -705,15 +887,17 @@ class DistoOcrProcessor {
       colSums[x - x0] = s;
     }
 
-    final maxGap = math.max(2, (ch * 0.055).round());
-    final minW = math.max(5, (ch * 0.14).round());
-    final spans = <List<int>>[];
+    // Preserve 1-dot serif arms ('4','7') & 2x2 decimal points ('.') while rejecting 1px bridges
+    final colThresh = math.max(2, (ch * 0.08).round());
+    final maxGap = math.max(1, (ch * 0.04).round());
+    final minW = math.max(3, (ch * 0.11).round());
+    final rawSpans = <List<int>>[];
     var inSpan = false;
     var start = 0;
     var gap = 0;
 
     for (var i = 0; i < colSums.length; i++) {
-      if (colSums[i] >= 3) {
+      if (colSums[i] >= colThresh) {
         if (!inSpan) {
           inSpan = true;
           start = i;
@@ -724,7 +908,7 @@ class DistoOcrProcessor {
         if (gap > maxGap) {
           final end = i - gap;
           if (end - start + 1 >= minW) {
-            spans.add([x0 + start, x0 + end + 1]);
+            rawSpans.add([x0 + start, x0 + end + 1]);
           }
           inSpan = false;
         }
@@ -733,10 +917,50 @@ class DistoOcrProcessor {
     if (inSpan) {
       final end = colSums.length - gap - 1;
       if (end - start + 1 >= minW) {
-        spans.add([x0 + start, x0 + end + 1]);
+        rawSpans.add([x0 + start, x0 + end + 1]);
       }
     }
-    return spans;
+
+    // Valley-split wide merged blobs (e.g., touching digits under glare/defocus)
+    final outSpans = <List<int>>[];
+    void splitWideSpan(int sx, int ex, int depth) {
+      final sw = ex - sx;
+      if (depth >= 4 || sw <= ch * 0.96) {
+        if (sw >= minW) outSpans.add([sx, ex]);
+        return;
+      }
+      final margin = math.max(3, (ch * 0.25).round());
+      final lo = sx - x0 + margin;
+      final hi = ex - x0 - margin;
+      if (lo >= hi) {
+        outSpans.add([sx, ex]);
+        return;
+      }
+      var bestIdx = -1;
+      var bestVal = 1 << 30;
+      final mid = (lo + hi) * 0.5;
+      for (var k = lo; k <= hi; k++) {
+        final v = colSums[k];
+        if (v < bestVal ||
+            (v == bestVal && (k - mid).abs() < (bestIdx - mid).abs())) {
+          bestVal = v;
+          bestIdx = k;
+        }
+      }
+      final splitCut = math.max(colThresh + 1, (ch * 0.20).round());
+      if (bestIdx > lo && bestIdx < hi && bestVal <= splitCut) {
+        final splitX = x0 + bestIdx;
+        splitWideSpan(sx, splitX, depth + 1);
+        splitWideSpan(splitX + 1, ex, depth + 1);
+      } else {
+        outSpans.add([sx, ex]);
+      }
+    }
+
+    for (final s in rawSpans) {
+      splitWideSpan(s[0], s[1], 0);
+    }
+    return outSpans;
   }
 
   _GlyphMatch _matchDotMatrixGlyph(
@@ -745,26 +969,32 @@ class DistoOcrProcessor {
     int cx1,
     int ry0,
     int ry1,
-    String allowed,
-  ) {
+    String allowed, {
+    double? expectedFullW,
+  }) {
     final w = lcd.width;
     final bin = lcd.bin;
     final cw = cx1 - cx0;
     final ch = ry1 - ry0;
+    if (cw <= 0 || ch <= 0) return const _GlyphMatch('', -1);
 
     var iy0 = ry1;
     var iy1 = ry0;
     var ink = 0;
     var bottomInk = 0;
     var midInk = 0;
-    final bottomCut = ry0 + ch * 0.55;
-    final midTop = ry0 + ch * 0.25;
+    var upperInk = 0;
+    final bottomCut = ry0 + ch * 0.52;
+    final upperCut = ry0 + ch * 0.45;
+    final midTop = ry0 + ch * 0.24;
     final midBot = ry0 + ch * 0.78;
     for (var y = ry0; y < ry1; y++) {
+      final rowOff = y * w;
       for (var x = cx0; x < cx1; x++) {
-        if (bin[y * w + x] != 0) {
+        if (bin[rowOff + x] != 0) {
           ink++;
           if (y >= bottomCut) bottomInk++;
+          if (y <= upperCut) upperInk++;
           if (y >= midTop && y <= midBot) midInk++;
           if (y < iy0) iy0 = y;
           if (y > iy1) iy1 = y;
@@ -773,47 +1003,68 @@ class DistoOcrProcessor {
     }
 
     final ih = iy1 - iy0 + 1;
-    if (ink < math.max(12, ch * 0.3)) {
+    if (ink < math.max(9, (ch * 0.24).round())) {
       return const _GlyphMatch('', -1);
     }
 
     final relTop = (iy0 - ry0) / math.max(1, ch);
     final relBottom = (iy1 - ry0) / math.max(1, ch);
+    final refFullW = expectedFullW ?? (ch * 0.72);
 
-    // Solid dot '.' sits on the bottom baseline (immune to stray top specks)
+    // 4-dot (2x2) decimal point '.' sits on the bottom baseline
     if (allowed.contains('.') &&
-        cw <= ch * 0.48 &&
-        ink <= ch * ch * 0.16 &&
-        ((ih <= ch * 0.44 && relTop >= 0.46) || bottomInk >= ink * 0.85)) {
+        cw <= math.max(refFullW * 0.60, ch * 0.48) &&
+        ink <= ch * ch * 0.18 &&
+        ((ih <= ch * 0.46 && relTop >= 0.44) ||
+            (bottomInk >= ink * 0.84 && upperInk == 0))) {
       return const _GlyphMatch('.', 0.99);
     }
 
     // Minus sign '-' sits vertically centered across the 5x7 cell
     if (allowed.contains('-') &&
-        cw >= ch * 0.32 &&
-        ink <= ch * ch * 0.22 &&
-        ((ih <= ch * 0.28 && relTop >= 0.24 && relBottom <= 0.78) ||
-            midInk >= ink * 0.9)) {
+        cw >= ch * 0.24 &&
+        ink <= ch * ch * 0.24 &&
+        ((ih <= ch * 0.32 && relTop >= 0.22 && relBottom <= 0.78) ||
+            midInk >= ink * 0.88)) {
       return const _GlyphMatch('-', 0.99);
     }
 
-    Float32List sampleGrid(int yStart, int yEnd) {
-      final g = Float32List(35);
-      final cellW = cw / 5.0;
-      final cellH = (yEnd - yStart) / 7.0;
+    // Colon ':' has ink in both upper-mid and lower-mid with narrow width
+    if (allowed.contains(':') &&
+        cw <= refFullW * 0.58 &&
+        upperInk >= ink * 0.25 &&
+        bottomInk >= ink * 0.25 &&
+        ink <= ch * ch * 0.26) {
+      return const _GlyphMatch(':', 0.95);
+    }
+
+    Float64List sampleGrid(
+      int sampleX0,
+      int sampleX1,
+      int yStart,
+      int yEnd, {
+      required bool maskToSpan,
+    }) {
+      final g = Float64List(35);
+      final sw = math.max(1, sampleX1 - sampleX0);
+      final sh = math.max(1, yEnd - yStart);
+      final cellW = sw / 5.0;
+      final cellH = sh / 7.0;
       for (var r = 0; r < 7; r++) {
+        final py0 = (yStart + r * cellH).floor();
+        final py1 = math.max(py0 + 1, (yStart + (r + 1) * cellH).floor());
         for (var c = 0; c < 5; c++) {
           var on = 0;
           var tot = 0;
-          final px0 = (cx0 + c * cellW).floor();
-          final px1 = math.max(px0 + 1, (cx0 + (c + 1) * cellW).floor());
-          final py0 = (yStart + r * cellH).floor();
-          final py1 = math.max(py0 + 1, (yStart + (r + 1) * cellH).floor());
+          final px0 = (sampleX0 + c * cellW).floor();
+          final px1 = math.max(px0 + 1, (sampleX0 + (c + 1) * cellW).floor());
           for (var py = py0; py < py1; py++) {
-            final rowOff = py * w;
+            final safeY = py.clamp(ry0, ry1 - 1);
+            final rowOff = safeY * w;
             for (var px = px0; px < px1; px++) {
               tot++;
-              if (bin[rowOff + px] != 0) on++;
+              if (maskToSpan && (px < cx0 || px >= cx1)) continue;
+              if (px >= 0 && px < w && bin[rowOff + px] != 0) on++;
             }
           }
           g[r * 5 + c] = tot > 0 ? on / tot : 0.0;
@@ -822,29 +1073,78 @@ class DistoOcrProcessor {
       return g;
     }
 
-    final gTight = sampleGrid(iy0, iy1 + 1);
-    final gFull = sampleGrid(ry0, ry1);
+    double computeZncc(Float64List g, Float64List unitTmpl) {
+      var sum = 0.0;
+      for (var i = 0; i < 35; i++) {
+        sum += g[i];
+      }
+      final mean = sum / 35.0;
+      var normSq = 0.0;
+      var dot = 0.0;
+      for (var i = 0; i < 35; i++) {
+        final d = g[i] - mean;
+        normSq += d * d;
+        dot += d * unitTmpl[i];
+      }
+      if (normSq < 1e-6) return -1.0;
+      return (dot / math.sqrt(normSq)).clamp(-1.0, 1.0);
+    }
+
+    final gTight = sampleGrid(cx0, cx1, iy0, iy1 + 1, maskToSpan: false);
+    final gFull = sampleGrid(cx0, cx1, ry0, ry1, maskToSpan: false);
+
+    // Narrow spans (e.g. '1' occupying only cols 1..3) are padded with blank outer cols
+    // so '1' does not get stretched across all 5 columns into '4'/'8'.
+    Float64List? gPadded;
+    if (cw < refFullW * 0.78) {
+      final padW = math.max(cw + 2, refFullW.round());
+      final centerX = (cx0 + cx1) * 0.5;
+      final padX0 = (centerX - padW * 0.5).round();
+      gPadded = sampleGrid(
+        padX0,
+        padX0 + padW,
+        iy0,
+        iy1 + 1,
+        maskToSpan: true,
+      );
+    }
+
+    // Explicit 6-cell discriminator separating Nikon C-100 '0' (diagonal slash + wide row 3)
+    // vs '8' (pinched inner waist at (3,1) & (3,3)):
+    final only0 = (gTight[2 * 5 + 3] +
+            gTight[3 * 5 + 0] +
+            gTight[3 * 5 + 4] +
+            gTight[4 * 5 + 1]) /
+        4.0;
+    final only8 = (gTight[3 * 5 + 1] + gTight[3 * 5 + 3]) / 2.0;
+    final delta08 = only0 - only8;
 
     var bestCh = '';
     var bestScore = -1.0;
     for (var i = 0; i < allowed.length; i++) {
       final key = allowed[i];
-      final pat = _hd44780Glyphs[key];
-      if (pat == null) continue;
-      final g = (key == 'm' || key == ':') ? gFull : gTight;
-      var dot = 0.0;
-      var normG = 0.0;
-      var normP = 0.0;
-      for (var r = 0; r < 7; r++) {
-        for (var c = 0; c < 5; c++) {
-          final pVal = pat[r][c] == '1' ? 1.0 : 0.0;
-          final v = g[r * 5 + c];
-          dot += v * pVal;
-          normG += v * v;
-          normP += pVal * pVal;
+      final tmpl = _glyphUnitTemplates[key];
+      if (tmpl == null) continue;
+
+      final double score;
+      if (key == 'm' || key == ':') {
+        score = computeZncc(gFull, tmpl);
+      } else if (key == '1' && gPadded != null) {
+        score = computeZncc(gPadded, tmpl);
+      } else {
+        var s = computeZncc(gTight, tmpl);
+        if (gPadded != null) {
+          final sp = computeZncc(gPadded, tmpl);
+          if (sp > s) s = sp;
         }
+        if (key == '0') {
+          s = (s + 0.16 * delta08).clamp(-1.0, 1.0);
+        } else if (key == '8') {
+          s = (s - 0.16 * delta08).clamp(-1.0, 1.0);
+        }
+        score = s;
       }
-      final score = dot / math.sqrt(math.max(1e-6, normG * normP));
+
       if (score > bestScore) {
         bestScore = score;
         bestCh = key;
@@ -854,29 +1154,47 @@ class DistoOcrProcessor {
     return _GlyphMatch(bestCh, bestScore);
   }
 
-  _DotMatrixResult? _tryReadNikonDotMatrixRegion(
-    img.Image src,
-    int rx,
-    int ry,
-    int rw,
-    int rh, {
-    bool? forceInvertPolarity,
-  }) {
-    if (rw < 120 || rh < 50) return null;
-    final lcd = _buildAdaptiveBinaryFromRegion(
-      src,
-      rx,
-      ry,
-      rw,
-      rh,
-      forceInvertPolarity: forceInvertPolarity,
-    );
-    final rows = _findLcdRowBands(lcd);
-    if (rows.length < 3) return null;
+  _DotMatrixResult? _tryReadNikonDotMatrixBinary(_BinaryLcdImage lcd) {
+    final allRows = _findLcdRowBands(lcd);
+    if (allRows.length < 3) return null;
 
     final w = lcd.width;
-    final sx0 = (w * 0.06).round();
-    final sx1 = (w * 0.94).round();
+    final sx0 = (w * 0.03).round();
+    final sx1 = (w * 0.97).round();
+
+    // Pre-extract spans for each candidate band and discard MSR / stray bezel bands
+    final rowSpansList = <List<List<int>>>[];
+    final keptRows = <List<int>>[];
+    final bandHeights = allRows.map((r) => r[1] - r[0]).toList()..sort();
+    final medianH = bandHeights[bandHeights.length ~/ 2];
+
+    for (var idx = 0; idx < allRows.length; idx++) {
+      final r = allRows[idx];
+      final ry0 = r[0];
+      final ry1 = r[1];
+      final bh = ry1 - ry0;
+      if (allRows.length > 3 && bh < medianH * 0.55) continue;
+
+      final spans = _findCharSpansInBand(lcd, ry0, ry1, sx0, sx1);
+      if (spans.length < 3) continue;
+
+      if (allRows.length > 3) {
+        final leftStr = spans
+            .take(3)
+            .where((s) => s[1] <= w * 0.35)
+            .map((s) => _matchDotMatrixGlyph(lcd, s[0], s[1], ry0, ry1, 'VDHAMSR'))
+            .where((m) => m.score >= 0.45)
+            .map((m) => m.ch)
+            .join('');
+        if (leftStr.contains('M') || leftStr.contains('S') || leftStr == 'MSR') {
+          continue;
+        }
+      }
+      keptRows.add(r);
+      rowSpansList.add(spans);
+    }
+
+    if (keptRows.length < 3) return null;
 
     var vd = '';
     var ha = '';
@@ -885,38 +1203,104 @@ class DistoOcrProcessor {
     var scoreSum = 0.0;
     var scoredRows = 0;
 
-    // Strictly process top 3 rows: 1ª = VD (m), 2ª = HA (G), 3ª = HD (m). Row 4 (MSR) excluded.
+    // Top 3 data rows: Row 0 = VD (m), Row 1 = HA (G), Row 2 = HD (m). Row 4 (MSR) excluded.
     for (var i = 0; i < 3; i++) {
-      final ry0 = rows[i][0];
-      final ry1 = rows[i][1];
-      final spans = _findCharSpansInBand(lcd, ry0, ry1, sx0, sx1);
-      if (spans.length < 3) continue;
+      final ry0 = keptRows[i][0];
+      final ry1 = keptRows[i][1];
+      final ch = ry1 - ry0;
+      final spans = rowSpansList[i];
 
-      final labelChars = spans
-          .where((s) => s[1] <= w * 0.22)
-          .map((s) => _matchDotMatrixGlyph(lcd, s[0], s[1], ry0, ry1, 'VDHA:'))
-          .where((m) => m.score >= 0.6)
-          .map((m) => m.ch)
-          .join('');
+      // Estimate full character cell width on this row for narrow '1' & '.' detection
+      final fullWidths = spans
+          .map((s) => (s[1] - s[0]).toDouble())
+          .where((cw) => cw >= ch * 0.52 && cw <= ch * 0.96)
+          .toList()
+        ..sort();
+      final expectedFullW = fullWidths.isNotEmpty
+          ? fullWidths[(fullWidths.length * 0.7).floor()]
+          : ch * 0.72;
 
+      // Detect left label ('VD:', 'HA:', 'HD:') dynamically via ':' or 'VDHA' match
+      var valStartIdx = 0;
+      final labelBuf = StringBuffer();
+      for (var k = 0; k < math.min(4, spans.length - 2); k++) {
+        final s = spans[k];
+        if (s[0] > w * 0.36) break;
+        final m = _matchDotMatrixGlyph(
+          lcd,
+          s[0],
+          s[1],
+          ry0,
+          ry1,
+          'VDHA:0123456789-',
+          expectedFullW: expectedFullW,
+        );
+        if (m.ch == ':') {
+          valStartIdx = k + 1;
+          break;
+        }
+        if (m.ch == 'V' || m.ch == 'D' || m.ch == 'H' || m.ch == 'A') {
+          labelBuf.write(m.ch);
+          valStartIdx = k + 1;
+        } else {
+          break;
+        }
+      }
+      if (valStartIdx == 0 && spans.first[1] <= w * 0.22) {
+        // Fallback if label was damaged: check if first spans lie strictly in left label column
+        for (var k = 0; k < math.min(3, spans.length - 2); k++) {
+          if (spans[k][1] <= w * 0.22) {
+            valStartIdx = k + 1;
+          }
+        }
+      }
+
+      final labelChars = labelBuf.toString();
       final isVdLabel = RegExp(r'^V?D', caseSensitive: false).hasMatch(labelChars);
       final isHaLabel = RegExp(r'^H?A', caseSensitive: false).hasMatch(labelChars);
       final isHdLabel = RegExp(r'^H?D', caseSensitive: false).hasMatch(labelChars);
 
-      final lastSpan = spans.last;
-      final hasRightUnit = lastSpan[0] >= w * 0.85;
-      final unitChar = hasRightUnit
-          ? _matchDotMatrixGlyph(lcd, lastSpan[0], lastSpan[1], ry0, ry1, 'mG')
-          : const _GlyphMatch('', 0);
-      final unitSpan =
-          (hasRightUnit && unitChar.score >= 0.45) ? lastSpan : null;
+      // Detect right-side unit ('m' for VD/HD, 'G' for HA) without false-cutting final digit
+      var valEndIdx = spans.length;
+      var unitCh = '';
+      if (valEndIdx - valStartIdx >= 3) {
+        final lastSpan = spans.last;
+        final prevSpan = spans[spans.length - 2];
+        final gapToPrev = lastSpan[0] - prevSpan[1];
+        if (gapToPrev >= ch * 0.22 || lastSpan[0] >= w * 0.80) {
+          final allowedUnit = (i == 1) ? 'G0123456789' : 'm0123456789';
+          final uMatch = _matchDotMatrixGlyph(
+            lcd,
+            lastSpan[0],
+            lastSpan[1],
+            ry0,
+            ry1,
+            allowedUnit,
+            expectedFullW: expectedFullW,
+          );
+          if ((uMatch.ch == 'm' || uMatch.ch == 'G') && uMatch.score >= 0.48) {
+            unitCh = uMatch.ch;
+            valEndIdx--;
+          }
+        }
+      }
 
-      final numMatches = spans
-          .where((s) => s[0] > w * 0.22 && !identical(s, unitSpan) && s[1] < w * 0.9)
-          .map((s) =>
-              _matchDotMatrixGlyph(lcd, s[0], s[1], ry0, ry1, '0123456789.-'))
-          .where((m) => m.ch.isNotEmpty && m.score >= 0.72)
-          .toList();
+      final numMatches = <_GlyphMatch>[];
+      for (var k = valStartIdx; k < valEndIdx; k++) {
+        final s = spans[k];
+        final m = _matchDotMatrixGlyph(
+          lcd,
+          s[0],
+          s[1],
+          ry0,
+          ry1,
+          '0123456789.-',
+          expectedFullW: expectedFullW,
+        );
+        if (m.ch.isNotEmpty && m.score >= 0.55) {
+          numMatches.add(m);
+        }
+      }
 
       final rawNum = numMatches.map((m) => m.ch).join('');
       if (rawNum.isEmpty) continue;
@@ -929,17 +1313,17 @@ class DistoOcrProcessor {
         final normalized = _normalizeDistanceValue(rawNum, allowNegative: true);
         if (normalized != null) {
           vd = normalized;
-          if (isVdLabel) matchedLabels++;
+          if (isVdLabel || unitCh == 'm') matchedLabels++;
           scoreSum += avgRowScore;
           scoredRows++;
         }
       } else if (i == 1) {
         final angle = _normalizeAngleValue(
-          '$rawNum${unitChar.ch == 'G' ? ' G' : ''}',
+          '$rawNum${unitCh == 'G' ? ' G' : ''}',
         );
         if (angle != null && angle.isNotEmpty) {
           ha = angle;
-          if (isHaLabel || unitChar.ch == 'G') matchedLabels++;
+          if (isHaLabel || unitCh == 'G') matchedLabels++;
           scoreSum += avgRowScore;
           scoredRows++;
         }
@@ -948,7 +1332,7 @@ class DistoOcrProcessor {
             _normalizeDistanceValue(rawNum, allowNegative: false);
         if (normalized != null) {
           hd = normalized;
-          if (isHdLabel) matchedLabels++;
+          if (isHdLabel || unitCh == 'm') matchedLabels++;
           scoreSum += avgRowScore;
           scoredRows++;
         }
@@ -963,81 +1347,134 @@ class DistoOcrProcessor {
     );
   }
 
-  TotalStationOcrResult? _tryNikonDotMatrix(img.Image src) {
+  _DotMatrixOutcome _tryNikonDotMatrixWithCache(img.Image src) {
     final sw = math.max(1, src.width);
     final sh = math.max(1, src.height);
 
-    final candidates = <List<int>>[
-      [0, 0, sw, sh],
-    ];
-
-    if (sh >= sw) {
-      candidates.addAll([
-        [
-          (sw * 0.14).round(),
-          (sh * 0.36).round(),
-          (sw * 0.56).round(),
-          (sh * 0.19).round(),
-        ],
-        [
-          (sw * 0.12).round(),
-          (sh * 0.34).round(),
-          (sw * 0.72).round(),
-          (sh * 0.24).round(),
-        ],
-        [
-          (sw * 0.10).round(),
-          (sh * 0.30).round(),
-          (sw * 0.80).round(),
-          (sh * 0.36).round(),
-        ],
-      ]);
-    } else {
-      candidates.add([
-        (sw * 0.12).round(),
-        (sh * 0.18).round(),
-        (sw * 0.76).round(),
-        (sh * 0.64).round(),
-      ]);
-    }
-
     _DotMatrixResult? best;
-    for (final invert in const [false, true]) {
-      for (final c in candidates) {
-        final res = _tryReadNikonDotMatrixRegion(
-          src,
-          c[0],
-          c[1],
-          c[2],
-          c[3],
-          forceInvertPolarity: invert,
+    _BinaryLcdImage? primaryBinary;
+
+    // Helper evaluates a single ROI computing CLAHE only ONCE and testing likely polarity first.
+    _DotMatrixResult? evalCandidate(
+      int rx,
+      int ry,
+      int rw,
+      int rh, {
+      bool cachePrimary = false,
+    }) {
+      if (rw < 120 || rh < 50) return null;
+      final clahe = _extractClaheDataFromRegion(
+        src,
+        rx,
+        ry,
+        rw,
+        rh,
+        targetW: 960,
+      );
+      final firstInvert = clahe.avgRawLum < 92.0;
+
+      for (final invert in [firstInvert, !firstInvert]) {
+        final lcd = _binarizeClaheGray(
+          clahe.claheGray,
+          clahe.width,
+          clahe.height,
+          ratio: 0.87,
+          invertPolarity: invert,
         );
+        if (cachePrimary && primaryBinary == null) {
+          primaryBinary = lcd;
+        }
+        final res = _tryReadNikonDotMatrixBinary(lcd);
         if (res == null) continue;
 
-        final complete = res.reading.vd.contains('.') &&
-            res.reading.ha.isNotEmpty &&
-            res.reading.hd.contains('.');
-
-        if (complete && res.matchedLabels >= 2 && res.confidence >= 0.85) {
-          return res.reading;
+        final complete = _isCompleteReading(res.reading);
+        if (complete && res.confidence >= 0.72) {
+          if (cachePrimary) primaryBinary = lcd;
+          return res;
         }
-
-        if (best == null ||
-            res.matchedLabels > best.matchedLabels ||
-            (res.matchedLabels == best.matchedLabels &&
-                res.confidence > best.confidence)) {
+        final curBest = best;
+        if (curBest == null ||
+            res.matchedLabels > curBest.matchedLabels ||
+            (res.matchedLabels == curBest.matchedLabels &&
+                res.confidence > curBest.confidence)) {
           best = res;
         }
       }
+      return null;
     }
 
-    if (best != null &&
-        best.matchedLabels >= 2 &&
-        best.confidence >= 0.82 &&
-        !best.reading.isEmpty) {
-      return best.reading;
+    // 1. Primary whole-crop ROI (camera burst is already cropped to the orange LCD frame)
+    final directHit = evalCandidate(0, 0, sw, sh, cachePrimary: true);
+    if (directHit != null) {
+      return _DotMatrixOutcome(
+        reading: directHit.reading,
+        primaryBinary: primaryBinary,
+      );
     }
-    return null;
+
+    // 2. Auto-detected bright LCD box inside dark Nikon bezel (ideal for uncropped gallery photos)
+    final detectedBox = _detectBrightLcdBox(src);
+    if (detectedBox != null) {
+      final boxHit = evalCandidate(
+        detectedBox[0],
+        detectedBox[1],
+        detectedBox[2],
+        detectedBox[3],
+      );
+      if (boxHit != null) {
+        return _DotMatrixOutcome(
+          reading: boxHit.reading,
+          primaryBinary: primaryBinary,
+        );
+      }
+    }
+
+    // 3. Geometric fallback ROIs if uncropped photo still didn't lock
+    final fallbackCandidates = sh >= sw
+        ? <List<int>>[
+            [
+              (sw * 0.12).round(),
+              (sh * 0.34).round(),
+              (sw * 0.72).round(),
+              (sh * 0.24).round(),
+            ],
+            [
+              (sw * 0.10).round(),
+              (sh * 0.30).round(),
+              (sw * 0.80).round(),
+              (sh * 0.36).round(),
+            ],
+          ]
+        : <List<int>>[
+            [
+              (sw * 0.12).round(),
+              (sh * 0.18).round(),
+              (sw * 0.76).round(),
+              (sh * 0.64).round(),
+            ],
+          ];
+
+    for (final c in fallbackCandidates) {
+      final hit = evalCandidate(c[0], c[1], c[2], c[3]);
+      if (hit != null) {
+        return _DotMatrixOutcome(
+          reading: hit.reading,
+          primaryBinary: primaryBinary,
+        );
+      }
+    }
+
+    final finalBest = best;
+    if (finalBest != null &&
+        finalBest.matchedLabels >= 2 &&
+        finalBest.confidence >= 0.68 &&
+        !finalBest.reading.isEmpty) {
+      return _DotMatrixOutcome(
+        reading: finalBest.reading,
+        primaryBinary: primaryBinary,
+      );
+    }
+    return _DotMatrixOutcome(primaryBinary: primaryBinary);
   }
 
   img.Image _renderAdaptiveDilatedImage(_BinaryLcdImage lcd, {int pad = 28}) {
@@ -1061,17 +1498,21 @@ class DistoOcrProcessor {
     return out;
   }
 
-  Uint8List? _encodeAdaptivePreprocessed(img.Image oriented) {
+  Uint8List? _encodeAdaptivePreprocessed(
+    img.Image oriented, {
+    _BinaryLcdImage? cachedBinary,
+  }) {
     try {
-      final lcd = _buildAdaptiveBinaryFromRegion(
-        oriented,
-        0,
-        0,
-        oriented.width,
-        oriented.height,
-        ratio: 0.87,
-        targetW: 960,
-      );
+      final lcd = cachedBinary ??
+          _buildAdaptiveBinaryFromRegion(
+            oriented,
+            0,
+            0,
+            oriented.width,
+            oriented.height,
+            ratio: 0.87,
+            targetW: 960,
+          );
       final outImg = _renderAdaptiveDilatedImage(lcd, pad: 28);
       return Uint8List.fromList(img.encodePng(outImg));
     } catch (_) {
@@ -1217,9 +1658,9 @@ class DistoOcrProcessor {
       }
 
       return _ScreenBandBytes(
-        vdBytes: encodeBand(0.06, 0.34),
-        haBytes: encodeBand(0.28, 0.55),
-        hdBytes: encodeBand(0.49, 0.76),
+        vdBytes: encodeBand(0.04, 0.36),
+        haBytes: encodeBand(0.28, 0.62),
+        hdBytes: encodeBand(0.50, 0.86),
       );
     } catch (_) {
       return null;

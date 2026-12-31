@@ -59,7 +59,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   bool _showReticleControls = true;
   Size _previewSize = Size.zero;
 
-  bool _torchOn = false;
+  FlashMode _flashMode = FlashMode.off;
+  final Set<FlashMode> _unsupportedFlashModes = <FlashMode>{};
+  bool _flashSupported = true;
   bool _aeAfLocked = false;
   bool _evSupported = false;
   bool _isDisposed = false;
@@ -210,28 +212,119 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     }
   }
 
-  Future<void> _toggleTorch() async {
+  bool get _isFlashActive => _flashMode != FlashMode.off;
+
+  List<FlashMode> get _flashCycleOrder => _isScreenOcrMode
+      ? const [
+          FlashMode.off,
+          FlashMode.torch,
+          FlashMode.always,
+          FlashMode.auto,
+        ]
+      : const [
+          FlashMode.off,
+          FlashMode.always,
+          FlashMode.torch,
+          FlashMode.auto,
+        ];
+
+  IconData _flashIconFor(FlashMode mode) => switch (mode) {
+        FlashMode.off => Icons.flash_off_rounded,
+        FlashMode.always => Icons.flash_on_rounded,
+        FlashMode.torch => Icons.flashlight_on_rounded,
+        FlashMode.auto => Icons.flash_auto_rounded,
+      };
+
+  String _flashLabelFor(FlashMode mode) => switch (mode) {
+        FlashMode.off => 'Flash OFF',
+        FlashMode.always => 'Flash ON',
+        FlashMode.torch => _isScreenOcrMode ? 'Torcia ON (45°)' : 'Torcia ON',
+        FlashMode.auto => 'Flash AUTO',
+      };
+
+  Future<bool> _applyFlashMode(
+    CameraController ctrl,
+    FlashMode mode,
+  ) async {
+    try {
+      await ctrl.setFlashMode(mode);
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _flashMode = mode;
+          if (mode != FlashMode.off) _flashSupported = true;
+        });
+      }
+      return true;
+    } catch (_) {
+      if (mode != FlashMode.off) {
+        _unsupportedFlashModes.add(mode);
+      }
+      return false;
+    }
+  }
+
+  Future<void> _cycleFlashMode() async {
     final ctrl = _controller;
     if (_isDisposed || ctrl == null || !ctrl.value.isInitialized) return;
-    final next = !_torchOn;
-    try {
-      await ctrl.setFlashMode(next ? FlashMode.torch : FlashMode.off);
-      if (!_isDisposed && mounted) {
-        setState(() => _torchOn = next);
+
+    final order = _flashCycleOrder;
+    final curIdx = order.indexOf(_flashMode);
+    for (var step = 1; step <= order.length; step++) {
+      final candidate = order[(curIdx + step) % order.length];
+      if (candidate != FlashMode.off &&
+          _unsupportedFlashModes.contains(candidate)) {
+        continue;
       }
+      final ok = await _applyFlashMode(ctrl, candidate);
+      if (ok) {
+        HapticFeedback.selectionClick();
+        return;
+      }
+    }
+
+    if (!_isDisposed && mounted) {
+      setState(() {
+        _flashMode = FlashMode.off;
+        _flashSupported = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Flash non disponibile su questo dispositivo.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+    }
+  }
+
+  Future<void> _selectFlashMode(FlashMode target) async {
+    final ctrl = _controller;
+    if (_isDisposed || ctrl == null || !ctrl.value.isInitialized) return;
+    final ok = await _applyFlashMode(ctrl, target);
+    if (ok) {
       HapticFeedback.selectionClick();
-    } catch (_) {
-      if (!_isDisposed && mounted) {
-        setState(() => _torchOn = false);
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('Torcia hardware non disponibile su questa fotocamera.'),
-              duration: Duration(seconds: 2),
+      return;
+    }
+    if (!_isDisposed && mounted) {
+      final allFailed = _flashCycleOrder
+          .where((m) => m != FlashMode.off)
+          .every(_unsupportedFlashModes.contains);
+      setState(() {
+        if (allFailed) _flashSupported = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              allFailed
+                  ? 'Flash non supportato da questo dispositivo.'
+                  : 'Modalità "${_flashLabelFor(target)}" non supportata su questa fotocamera.',
             ),
-          );
-      }
+            duration: const Duration(seconds: 2),
+          ),
+        );
     }
   }
 
@@ -254,7 +347,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
     final ctrl = _controller;
     _controller = null;
     if (ctrl != null) {
-      if (_torchOn) {
+      if (_flashMode != FlashMode.off) {
         unawaited(
           ctrl.setFlashMode(FlashMode.off).catchError((_) {}).whenComplete(
                 ctrl.dispose,
@@ -404,9 +497,16 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
           final rh = (sh + padY * 2).ceil().clamp(1, oriented.height - ry);
 
           if (rw >= 120 && rh >= 60) {
-            final cropped =
+            var cropped =
                 img.copyCrop(oriented, x: rx, y: ry, width: rw, height: rh);
-            bytesToSave = Uint8List.fromList(img.encodeJpg(cropped, quality: 94));
+            if (cropped.width > 960) {
+              cropped = img.copyResize(
+                cropped,
+                width: 960,
+                interpolation: img.Interpolation.linear,
+              );
+            }
+            bytesToSave = Uint8List.fromList(img.encodeJpg(cropped, quality: 90));
           }
         }
       }
@@ -446,7 +546,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
         for (var i = 0; i < targetFrames; i++) {
           if (_isDisposed || !mounted) return;
           if (i > 0 &&
-              DateTime.now().difference(startedAt).inMilliseconds > 2600) {
+              DateTime.now().difference(startedAt).inMilliseconds > 1900) {
             break;
           }
           if (mounted) {
@@ -465,7 +565,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
             break;
           }
           if (i + 1 < targetFrames) {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
+            await Future<void>.delayed(const Duration(milliseconds: 25));
           }
         }
         if (_isDisposed || !mounted || rawFrames.isEmpty) return;
@@ -520,13 +620,32 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
       CameraCaptureMode.plan => 'Carica Planimetria ${widget.planNumber}',
     };
 
-    final helperText = _isCrosshairMode
-        ? 'Trascina, pizzica o usa i cursori per regolare il reticolo, poi scatta.'
-        : _isPlanMode
-            ? 'Inquadra tutta la planimetria o lo schizzo in piano, poi scatta.'
-            : (_torchOn
-                ? 'Torcia ON: illumina di lato a 45° (mai frontale sul vetro) · Acquisizione 3 frame OCR.'
-                : 'Attiva la retroilluminazione del C-100 o la torcia a 45° · Tocca il display per ROI.');
+    final String helperText;
+    if (_isCrosshairMode) {
+      helperText = switch (_flashMode) {
+        FlashMode.always =>
+          'Flash ON allo scatto · Allinea il reticolo e scatta.',
+        FlashMode.torch =>
+          'Torcia ON · Punta il punto al buio, regola il reticolo e scatta.',
+        FlashMode.auto =>
+          'Flash AUTO · Trascina, pizzica o usa i cursori per il reticolo.',
+        FlashMode.off =>
+          'Trascina, pizzica o usa i cursori per regolare il reticolo (puoi attivare il flash).',
+      };
+    } else if (_isPlanMode) {
+      helperText = 'Inquadra tutta la planimetria o lo schizzo in piano, poi scatta.';
+    } else {
+      helperText = switch (_flashMode) {
+        FlashMode.torch =>
+          'Torcia ON: illumina di lato a 45° (mai frontale sul vetro) · 3 frame OCR.',
+        FlashMode.always =>
+          'Flash ON allo scatto · Evita riflessi frontali perpendicolari sul vetro.',
+        FlashMode.auto =>
+          'Flash AUTO · Tocca il display per ROI e scatta.',
+        FlashMode.off =>
+          'Usa retroilluminazione C-100 o tocca Flash/Torcia se serve luce · Tocca il display per ROI.',
+      };
+    }
 
     return PopScope(
       canPop: false,
@@ -547,19 +666,58 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           actions: [
-            if (_controller != null && _controller!.value.isInitialized)
+            if (_controller != null && _controller!.value.isInitialized) ...[
               IconButton(
-                onPressed: _toggleTorch,
+                onPressed: _cycleFlashMode,
                 icon: Icon(
-                  _torchOn
-                      ? Icons.flashlight_on_rounded
-                      : Icons.flashlight_off_outlined,
-                  color: _torchOn ? AppColors.nikonYellow : Colors.white,
+                  _flashIconFor(_flashMode),
+                  color: !_flashSupported
+                      ? Colors.white38
+                      : (_isFlashActive ? AppColors.nikonYellow : Colors.white),
                 ),
-                tooltip: _torchOn
-                    ? 'Spegni torcia'
-                    : 'Accendi torcia (luce a 45°)',
+                tooltip: _flashSupported
+                    ? '${_flashLabelFor(_flashMode)} · Tocca per cambiare'
+                    : 'Flash non supportato sul dispositivo',
               ),
+              PopupMenuButton<FlashMode>(
+                tooltip: 'Scegli modalità flash',
+                icon: const Icon(Icons.arrow_drop_down, color: Colors.white70),
+                onSelected: _selectFlashMode,
+                itemBuilder: (ctx) => [
+                  for (final mode in _flashCycleOrder)
+                    if (mode == FlashMode.off ||
+                        !_unsupportedFlashModes.contains(mode))
+                      PopupMenuItem<FlashMode>(
+                        value: mode,
+                        child: Row(
+                          children: [
+                            Icon(
+                              _flashIconFor(mode),
+                              size: 18,
+                              color: _flashMode == mode
+                                  ? AppColors.distoOrange
+                                  : null,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              switch (mode) {
+                                FlashMode.off => 'Flash spento',
+                                FlashMode.always => 'Flash allo scatto',
+                                FlashMode.torch => 'Torcia fissa',
+                                FlashMode.auto => 'Flash automatico',
+                              },
+                              style: TextStyle(
+                                fontWeight: _flashMode == mode
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ],
             IconButton(
               onPressed: widget.onPickFromGallery,
               icon: const Icon(Icons.photo_library_outlined),
@@ -676,26 +834,115 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                                                             ),
                                                           ),
                                                         ),
-                                                        child: Text(
-                                                          'X ${_crosshairParams.xPct.toStringAsFixed(0)}% · '
-                                                          'Y ${_crosshairParams.yPct.toStringAsFixed(0)}% · '
-                                                          '${_crosshairParams.scale.toStringAsFixed(1)}x · '
-                                                          '$angleSign${_crosshairParams.angleDeg.toStringAsFixed(0)}°',
-                                                          style:
-                                                              const TextStyle(
-                                                            color: Colors.white,
-                                                            fontSize: 11,
-                                                            fontFamily: AppTheme
-                                                                .fontMono,
-                                                            fontWeight:
-                                                                FontWeight.w700,
+                                                          child: Text(
+                                                            'X ${_crosshairParams.xPct.toStringAsFixed(0)}% · '
+                                                            'Y ${_crosshairParams.yPct.toStringAsFixed(0)}% · '
+                                                            '${_crosshairParams.scale.toStringAsFixed(1)}x · '
+                                                            '$angleSign${_crosshairParams.angleDeg.toStringAsFixed(0)}°',
+                                                            style:
+                                                                const TextStyle(
+                                                              color: Colors.white,
+                                                              fontSize: 11,
+                                                              fontFamily: AppTheme
+                                                                  .fontMono,
+                                                              fontWeight:
+                                                                  FontWeight.w700,
+                                                            ),
                                                           ),
                                                         ),
                                                       ),
                                                     ),
-                                                  ),
-                                                ],
-                                              ),
+                                                    Positioned(
+                                                      top: 10,
+                                                      right: 10,
+                                                      child: Material(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                          alpha: 0.68,
+                                                        ),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8),
+                                                        child: InkWell(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                          onTap:
+                                                              _cycleFlashMode,
+                                                          child: Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                              horizontal: 10,
+                                                              vertical: 6,
+                                                            ),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                8,
+                                                              ),
+                                                              border:
+                                                                  Border.all(
+                                                                color: _isFlashActive
+                                                                    ? AppColors
+                                                                        .nikonYellow
+                                                                    : Colors
+                                                                        .white24,
+                                                              ),
+                                                            ),
+                                                            child: Row(
+                                                              mainAxisSize:
+                                                                  MainAxisSize
+                                                                      .min,
+                                                              children: [
+                                                                Icon(
+                                                                  _flashIconFor(
+                                                                    _flashMode,
+                                                                  ),
+                                                                  size: 15,
+                                                                  color: !_flashSupported
+                                                                      ? Colors
+                                                                          .white38
+                                                                      : (_isFlashActive
+                                                                          ? AppColors
+                                                                              .nikonYellow
+                                                                          : Colors
+                                                                              .white),
+                                                                ),
+                                                                const SizedBox(
+                                                                  width: 5,
+                                                                ),
+                                                                Text(
+                                                                  _flashLabelFor(
+                                                                    _flashMode,
+                                                                  ),
+                                                                  style:
+                                                                      TextStyle(
+                                                                    color: !_flashSupported
+                                                                        ? Colors
+                                                                            .white38
+                                                                        : (_isFlashActive
+                                                                            ? AppColors
+                                                                                .nikonYellow
+                                                                            : Colors
+                                                                                .white),
+                                                                    fontSize:
+                                                                        11,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w800,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                             );
                                           },
                                         ),
@@ -893,18 +1140,20 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                             child: OutlinedButton.icon(
                               onPressed: (_controller != null &&
                                       _controller!.value.isInitialized)
-                                  ? _toggleTorch
+                                  ? _cycleFlashMode
                                   : null,
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: _torchOn
-                                    ? AppColors.nikonYellow
-                                    : Colors.white,
-                                backgroundColor: _torchOn
+                                foregroundColor: !_flashSupported
+                                    ? Colors.white38
+                                    : (_isFlashActive
+                                        ? AppColors.nikonYellow
+                                        : Colors.white),
+                                backgroundColor: _isFlashActive
                                     ? AppColors.nikonYellow
                                         .withValues(alpha: 0.16)
                                     : null,
                                 side: BorderSide(
-                                  color: _torchOn
+                                  color: _isFlashActive
                                       ? AppColors.nikonYellow
                                       : Colors.white24,
                                 ),
@@ -914,13 +1163,11 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                                 ),
                               ),
                               icon: Icon(
-                                _torchOn
-                                    ? Icons.flashlight_on_rounded
-                                    : Icons.flashlight_off_outlined,
+                                _flashIconFor(_flashMode),
                                 size: 16,
                               ),
                               label: Text(
-                                _torchOn ? 'Torcia ON (45°)' : 'Torcia OFF',
+                                _flashLabelFor(_flashMode),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -1276,58 +1523,53 @@ class _LcdGuidePainter extends CustomPainter {
       dimPaint,
     );
 
-    // Outer orange frame
+    // Outer orange frame without internal dashed dividers
     final framePaint = Paint()
       ..color = AppColors.distoOrange
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6;
+      ..strokeWidth = 2.4;
     canvas.drawRRect(
       RRect.fromRectAndRadius(lcdRect, const Radius.circular(10)),
       framePaint,
     );
 
-    // 4 horizontal row guides (1ª VD, 2ª HA, 3ª HD, 4ª MSR excluded)
-    final rowH = boxH / 4.0;
-    const labels = [
-      '1ª VD (Dislivello · m)',
-      '2ª HA (Angolo · G)',
-      '3ª HD (Distanza · m)',
-      '4ª MSR 1/5 (Esclusa da OCR)',
-    ];
+    // Subtle bright corner accents for quick framing
+    final cornerLen = math.min(20.0, math.min(boxW, boxH) * 0.16);
+    final cornerPaint = Paint()
+      ..color = AppColors.nikonYellow
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
 
-    for (var r = 0; r < 4; r++) {
-      final rowY = top + r * rowH;
-      if (r > 0) {
-        final divPaint = Paint()
-          ..color = r == 3
-              ? Colors.white.withValues(alpha: 0.35)
-              : AppColors.distoOrange.withValues(alpha: 0.55)
-          ..strokeWidth = 1.0;
-        const dashW = 6.0;
-        const dashGap = 4.0;
-        var x = left + 8.0;
-        final maxX = left + boxW - 8.0;
-        while (x < maxX) {
-          final endX = (x + dashW < maxX) ? x + dashW : maxX;
-          canvas.drawLine(Offset(x, rowY), Offset(endX, rowY), divPaint);
-          x += dashW + dashGap;
-        }
-      }
+    final right = left + boxW;
+    final bottom = top + boxH;
+    // Top-left
+    canvas.drawLine(Offset(left, top + cornerLen), Offset(left, top), cornerPaint);
+    canvas.drawLine(Offset(left, top), Offset(left + cornerLen, top), cornerPaint);
+    // Top-right
+    canvas.drawLine(Offset(right - cornerLen, top), Offset(right, top), cornerPaint);
+    canvas.drawLine(Offset(right, top), Offset(right, top + cornerLen), cornerPaint);
+    // Bottom-left
+    canvas.drawLine(Offset(left, bottom - cornerLen), Offset(left, bottom), cornerPaint);
+    canvas.drawLine(Offset(left, bottom), Offset(left + cornerLen, bottom), cornerPaint);
+    // Bottom-right
+    canvas.drawLine(Offset(right - cornerLen, bottom), Offset(right, bottom), cornerPaint);
+    canvas.drawLine(Offset(right, bottom), Offset(right, bottom - cornerLen), cornerPaint);
 
+    // Single non-overlapping prompt placed above the LCD box
+    if (top > 24) {
       final tp = TextPainter(
-        text: TextSpan(
-          text: labels[r],
+        text: const TextSpan(
+          text: 'Inquadra il display (VD · HA · HD)',
           style: TextStyle(
-            color: r == 3
-                ? Colors.white.withValues(alpha: 0.65)
-                : AppColors.distoOrange.withValues(alpha: 0.95),
-            fontSize: 10.5,
+            color: AppColors.nikonYellow,
+            fontSize: 11.5,
             fontWeight: FontWeight.w700,
           ),
         ),
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: boxW - 16);
-      tp.paint(canvas, Offset(left + 9, rowY + 4));
+      )..layout(maxWidth: boxW);
+      tp.paint(canvas, Offset(left + (boxW - tp.width) / 2, top - tp.height - 6));
     }
   }
 

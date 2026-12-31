@@ -4,6 +4,7 @@ import 'package:rilievo_nikon_c100/models/survey_models.dart';
 import 'package:rilievo_nikon_c100/services/survey_geometry.dart';
 import 'package:rilievo_nikon_c100/theme/app_theme.dart';
 import 'package:rilievo_nikon_c100/widgets/account_settings_view.dart';
+import 'package:rilievo_nikon_c100/widgets/survey_preview_pane.dart';
 
 void main() {
   testWidgets('AccountSettingsView renders native Material 3 controls', (
@@ -99,5 +100,47 @@ void main() {
       expect(proj.planImageAt(3), 'c.jpg');
       expect(proj.hasAnyPlan, isTrue);
     });
+  });
+
+  testWidgets('SurveyPreviewPane plots Station 1 at X0 Y0 Z=H strum. and points', (
+    WidgetTester tester,
+  ) async {
+    const stations = [
+      SurveyStation(name: 'STAZIONE 1', height: '1.52'),
+    ];
+    const points = [
+      SurveyPoint(
+        id: 1,
+        timestampMillis: 1000,
+        fromPoint: 'STAZIONE 1',
+        toPoint: 'Angolo',
+        vd: '0.40',
+        hd: '12.5',
+        ha: '100 G',
+        prismHeight: '1.30',
+      ),
+    ];
+    final geom = computeSurveyGeometry(points, stations);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SurveyPreviewPane(
+              stations: stations,
+              points: points,
+              geometry: geom,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Anteprima rilievo (1 punti)'), findsOneWidget);
+    expect(find.textContaining('X=0.00  Y=0.00  Z=1.520 m'), findsOneWidget);
+    expect(find.text('Planimetria X-Y'), findsOneWidget);
+    expect(find.text('Profilo Z'), findsOneWidget);
   });
 }

@@ -219,9 +219,9 @@ class _UserManualSheetState extends State<_UserManualSheet> {
                     items: const [
                       _ManualItem(
                         icon: Icons.flashlight_on_outlined,
-                        title: 'Uso al buio: Retroilluminazione e Torcia a 45°',
+                        title: 'Uso al buio: Flash / Torcia a 45° e Retroilluminazione',
                         description:
-                            'Accendi la retroilluminazione sul Nikon C-100; il flash diretto è disattivato per evitare riflessi sul vetro. Se serve più luce, usa il tasto Torcia tenendo il fascio laterale a 45°.',
+                            'Accendi la retroilluminazione sul Nikon C-100; se il dispositivo lo consente puoi attivare Torcia, Flash allo scatto o Auto (preferendo luce laterale a 45° per evitare riflessi sul vetro).',
                       ),
                       _ManualItem(
                         icon: Icons.lock_outline_rounded,
@@ -231,9 +231,9 @@ class _UserManualSheetState extends State<_UserManualSheet> {
                       ),
                       _ManualItem(
                         icon: Icons.document_scanner_outlined,
-                        title: '3 Frame OCR, CLAHE e Inversione Polarità',
+                        title: 'Lettura rapida 5×7, CLAHE e 3 Frame OCR',
                         description:
-                            'Lo scatto acquisisce fino a 3 frame in sequenza, applica equalizzazione locale CLAHE, sogliatura adattiva (invertita se i segmenti sono chiari su sfondo scuro) e voto temporale.',
+                            'Inquadra il display nel riquadro arancione: lo scatto legge i segmenti 5×7 del C-100 con CLAHE, sogliatura adattiva (invertita al buio) e voto temporale fino a 3 frame.',
                       ),
                     ],
                   ),
@@ -279,9 +279,9 @@ class _UserManualSheetState extends State<_UserManualSheet> {
                     items: const [
                       _ManualItem(
                         icon: Icons.center_focus_weak_rounded,
-                        title: 'Tasto Scatta / Cambia',
+                        title: 'Tasto Scatta / Cambia e Flash',
                         description:
-                            'Apre sempre la fotocamera live con il reticolo rosso modificabile sovrapposto allo schermo (in alto trovi comunque l\'icona Galleria per importare una foto esistente).',
+                            'Apre sempre la fotocamera live con il reticolo rosso sovrapposto allo schermo; in alto e nell\'anteprima trovi i tasti per attivare Flash allo scatto, Torcia o Auto se il dispositivo lo consente (e l\'icona Galleria).',
                       ),
                       _ManualItem(
                         icon: Icons.touch_app_outlined,
@@ -308,8 +308,14 @@ class _UserManualSheetState extends State<_UserManualSheet> {
                     key: _sectionKeys[5],
                     icon: Icons.table_chart_outlined,
                     color: AppColors.cadIndigo,
-                    title: 'Tabella Punti e Planimetrie Annotate',
+                    title: 'Anteprima, Tabella Punti e Planimetrie',
                     items: const [
+                      _ManualItem(
+                        icon: Icons.scatter_plot_outlined,
+                        title: 'Scheda Anteprima (2ª scheda in basso)',
+                        description:
+                            'Disegna dal vivo stazioni e tutti i punti rilevati in Planimetria X-Y e Profilo Z, ancorando la Stazione 1 a X=0, Y=0 e Z=H strumento. Puoi fare zoom/pan e toccare un punto per leggerne X, Y e Z.',
+                      ),
                       _ManualItem(
                         icon: Icons.add_task_rounded,
                         title: 'Aggiungi punto a tabella',

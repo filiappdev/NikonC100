@@ -165,6 +165,15 @@ class SurveyRepository {
     return writeMediaBytes(bytes, prefix: prefix, ext: 'jpg');
   }
 
+  Future<String?> copyPreparedJpeg({
+    required String sourcePath,
+    required String prefix,
+  }) async {
+    final rawBytes = await readMediaBytes(sourcePath);
+    if (rawBytes == null || rawBytes.isEmpty) return null;
+    return saveJpegBytes(bytes: rawBytes, prefix: prefix);
+  }
+
   Future<String?> copyAndNormalizeFileToJpeg({
     String? sourcePath,
     Uint8List? sourceBytes,

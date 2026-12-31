@@ -1250,12 +1250,17 @@ class SurveyViewModel extends ChangeNotifier {
     Uint8List? bytes,
     List<String> burstFramePaths = const [],
   }) async {
-    final savedPath = await _repository.copyAndNormalizeFileToJpeg(
-      sourcePath: sourcePath,
-      sourceBytes: bytes,
-      prefix: 'screen',
-      maxDimension: 1280,
-    );
+    final savedPath = (burstFramePaths.isNotEmpty && bytes == null)
+        ? await _repository.copyPreparedJpeg(
+            sourcePath: sourcePath,
+            prefix: 'screen',
+          )
+        : await _repository.copyAndNormalizeFileToJpeg(
+            sourcePath: sourcePath,
+            sourceBytes: bytes,
+            prefix: 'screen',
+            maxDimension: 960,
+          );
     if (savedPath == null) {
       for (final extra in burstFramePaths) {
         if (extra != sourcePath) {

@@ -23,6 +23,7 @@ import 'widgets/plan_point_modal.dart';
 import 'widgets/projects_bottom_bar.dart';
 import 'widgets/projects_manager_modal.dart';
 import 'widgets/survey_header.dart';
+import 'widgets/survey_preview_pane.dart';
 import 'widgets/table_and_export_pane.dart';
 import 'widgets/user_manual_modal.dart';
 
@@ -289,7 +290,7 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                   onSelected: (val) {
                     if (val == 'signout') vm.signOut();
                     if (val == 'settings') {
-                      setState(() => _mobileTabIndex = 2);
+                      setState(() => _mobileTabIndex = 3);
                     }
                   },
                   itemBuilder: (_) => [
@@ -543,6 +544,12 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
       onAddPoint: vm.addPoint,
     );
 
+    final previewWidget = SurveyPreviewPane(
+      stations: vm.stations,
+      points: pts,
+      geometry: geom,
+    );
+
     final tableWidget = TableAndExportPane(
       points: pts,
       stations: vm.stations,
@@ -599,10 +606,19 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
             ? Row(
                 children: [
                   NavigationRail(
-                    selectedIndex: _mobileTabIndex == 2 ? 1 : 0,
+                    selectedIndex:
+                        _mobileTabIndex == 3 ? 2 : (_mobileTabIndex == 1 ? 1 : 0),
                     onDestinationSelected: (idx) {
                       HapticFeedback.selectionClick();
-                      setState(() => _mobileTabIndex = idx == 1 ? 2 : 0);
+                      setState(() {
+                        if (idx == 2) {
+                          _mobileTabIndex = 3;
+                        } else if (idx == 1) {
+                          _mobileTabIndex = 1;
+                        } else {
+                          _mobileTabIndex = 0;
+                        }
+                      });
                     },
                     labelType: NavigationRailLabelType.all,
                     destinations: [
@@ -620,6 +636,11 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                         label: const Text('Rilievo'),
                       ),
                       const NavigationRailDestination(
+                        icon: Icon(Icons.scatter_plot_outlined),
+                        selectedIcon: Icon(Icons.scatter_plot),
+                        label: Text('Anteprima'),
+                      ),
+                      const NavigationRailDestination(
                         icon: Icon(Icons.settings_outlined),
                         selectedIcon: Icon(Icons.settings),
                         label: Text('Impostazioni'),
@@ -628,41 +649,50 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                   ),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    child: _mobileTabIndex == 2
+                    child: _mobileTabIndex == 3
                         ? Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 680),
                               child: settingsWidget,
                             ),
                           )
-                        : Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width: 460,
-                                  child: ListView(
-                                    children: [
-                                      headerWidget,
-                                      const SizedBox(height: 16),
-                                      captureWidget,
-                                    ],
-                                  ),
+                        : _mobileTabIndex == 1
+                            ? ListView(
+                                padding: const EdgeInsets.all(16),
+                                children: [
+                                  previewWidget,
+                                  const SizedBox(height: 16),
+                                  projectsBar,
+                                ],
+                              )
+                            : Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                      width: 460,
+                                      child: ListView(
+                                        children: [
+                                          headerWidget,
+                                          const SizedBox(height: 16),
+                                          captureWidget,
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: ListView(
+                                        children: [
+                                          tableWidget,
+                                          const SizedBox(height: 16),
+                                          projectsBar,
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: ListView(
-                                    children: [
-                                      tableWidget,
-                                      const SizedBox(height: 16),
-                                      projectsBar,
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                              ),
                   ),
                 ],
               )
@@ -675,6 +705,14 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                       headerWidget,
                       const SizedBox(height: 16),
                       captureWidget,
+                      const SizedBox(height: 16),
+                      projectsBar,
+                    ],
+                  ),
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    children: [
+                      previewWidget,
                       const SizedBox(height: 16),
                       projectsBar,
                     ],
@@ -703,6 +741,11 @@ class _SurveyHomeScreenState extends State<SurveyHomeScreen> {
                     icon: Icon(Icons.camera_alt_outlined),
                     selectedIcon: Icon(Icons.camera_alt),
                     label: 'Acquisizione',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.scatter_plot_outlined),
+                    selectedIcon: Icon(Icons.scatter_plot),
+                    label: 'Anteprima',
                   ),
                   NavigationDestination(
                     icon: Badge.count(
