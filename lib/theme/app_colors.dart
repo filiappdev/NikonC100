@@ -29,8 +29,8 @@ class AppColors {
   static const Color lightSurfaceContainer = Color(0xFFEEECE6);
   static const Color lightSurfaceContainerHigh = Color(0xFFE6E3DC);
   static const Color lightSurfaceContainerHighest = Color(0xFFDEDAD1);
-  static const Color lightOnSurface = Color(0xFF1C1917);
-  static const Color lightOnSurfaceVariant = Color(0xFF57534E);
+  static const Color lightOnSurface = Color(0xFF11100E);
+  static const Color lightOnSurfaceVariant = Color(0xFF3E3A36);
   static const Color lightOutline = Color(0xFF8A847D);
   static const Color lightOutlineVariant = Color(0xFFD6D1C9);
 
@@ -42,8 +42,8 @@ class AppColors {
   static const Color darkSurfaceContainer = Color(0xFF292420);
   static const Color darkSurfaceContainerHigh = Color(0xFF322C27);
   static const Color darkSurfaceContainerHighest = Color(0xFF3C352F);
-  static const Color darkOnSurface = Color(0xFFF5F5F4);
-  static const Color darkOnSurfaceVariant = Color(0xFFB5AFA8);
+  static const Color darkOnSurface = Color(0xFFFAF9F7);
+  static const Color darkOnSurfaceVariant = Color(0xFFD6D3CE);
   static const Color darkOutline = Color(0xFF7A736C);
   static const Color darkOutlineVariant = Color(0xFF3E3832);
 }

@@ -236,67 +236,66 @@ class _CapturePaneState extends State<CapturePane> {
                                   borderRadius: BorderRadius.circular(10.5),
                                   child: Stack(
                                     fit: StackFit.expand,
-                                      children: [
-                                        const SizedBox.shrink(),
-                                        Positioned.fill(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 4,
-                                                  vertical: 3.5,
-                                                ),
-                                                color: (hasScreenImg
-                                                        ? AppColors.excelGreen
-                                                        : scheme.primary)
-                                                    .withValues(alpha: 0.96),
-                                                child: FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: Text(
-                                                    hasScreenImg
-                                                        ? 'FOTO ACQUISITA'
-                                                        : 'FOTO SCHERMO',
-                                                    textAlign: TextAlign.center,
-                                                    maxLines: 1,
-                                                    softWrap: false,
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 10.5,
-                                                      fontWeight:
-                                                          FontWeight.w900,
-                                                      letterSpacing: 0.2,
-                                                    ),
+                                    children: [
+                                      const SizedBox.shrink(),
+                                      Positioned.fill(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 4,
+                                                vertical: 3.5,
+                                              ),
+                                              color: (hasScreenImg
+                                                      ? AppColors.excelGreen
+                                                      : scheme.primary)
+                                                  .withValues(alpha: 0.96),
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  hasScreenImg
+                                                      ? 'FOTO ACQUISITA'
+                                                      : 'FOTO SCHERMO',
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 11.2,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.2,
                                                   ),
                                                 ),
                                               ),
-                                              Expanded(
-                                                child: hasScreenImg
-                                                    ? buildMediaImage(
-                                                        screenImg,
-                                                        fit: BoxFit.cover,
-                                                      )
-                                                    : Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .all(3),
-                                                        child: Opacity(
-                                                          opacity:
-                                                              widget.isClosed
-                                                                  ? 0.55
-                                                                  : 1.0,
-                                                          child: Image.asset(
-                                                            'assets/images/foto_schermo_nikon.jpg',
-                                                            fit: BoxFit.contain,
-                                                          ),
+                                            ),
+                                            Expanded(
+                                              child: hasScreenImg
+                                                  ? buildMediaImage(
+                                                      screenImg,
+                                                      fit: BoxFit.cover,
+                                                    )
+                                                  : Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                        3,
+                                                      ),
+                                                      child: Opacity(
+                                                        opacity: widget.isClosed
+                                                            ? 0.55
+                                                            : 1.0,
+                                                        child: Image.asset(
+                                                          'assets/images/foto_schermo_nikon.jpg',
+                                                          fit: BoxFit.contain,
                                                         ),
                                                       ),
-                                              ),
-                                            ],
-                                          ),
+                                                    ),
+                                            ),
+                                          ],
                                         ),
+                                      ),
                                       Positioned.fill(
                                         child: Material(
                                           color: Colors.transparent,
@@ -955,7 +954,7 @@ class _CapturePaneState extends State<CapturePane> {
                       child: Padding(
                         padding: const EdgeInsets.all(6),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 112),
+                          constraints: const BoxConstraints(minHeight: 136),
                           child: Tooltip(
                             message: hasRefA
                                 ? 'Visualizza foto del punto ${pointName.isNotEmpty ? pointName : 'rilevato'} con reticolo'
@@ -991,7 +990,7 @@ class _CapturePaneState extends State<CapturePane> {
                                               padding:
                                                   const EdgeInsets.symmetric(
                                                 horizontal: 5,
-                                                vertical: 4.5,
+                                                vertical: 4,
                                               ),
                                               color: (hasRefA
                                                       ? AppColors.crosshairRed
@@ -1006,7 +1005,7 @@ class _CapturePaneState extends State<CapturePane> {
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
                                                   color: Colors.white,
-                                                  fontSize: 10.8,
+                                                  fontSize: 11.2,
                                                   fontWeight: FontWeight.w900,
                                                   height: 1.15,
                                                   letterSpacing: 0.2,

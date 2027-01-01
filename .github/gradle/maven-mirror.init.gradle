@@ -1,5 +1,19 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
 def gcsMirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
 def mirrorName = 'GoogleMavenCentralMirror'
+
+def hasRepoMatching = { repos, String urlPart ->
+    try {
+        return repos.any { repo ->
+            repo instanceof MavenArtifactRepository &&
+                repo.url != null &&
+                repo.url.toString().contains(urlPart)
+        }
+    } catch (Throwable ignored) {
+        return false
+    }
+}
 
 def prependGoogleMirror = { repos ->
     if (repos == null) return
@@ -25,22 +39,51 @@ def prependGoogleMirror = { repos ->
 def failOnProjectRepos = false
 
 gradle.settingsEvaluated { settings ->
-    prependGoogleMirror(settings.pluginManagement.repositories)
+    try {
+        def pmRepos = settings.pluginManagement.repositories
+        // Keep Google Maven, Gradle Plugin Portal, and Maven Central registered so included
+        // builds (like Flutter's :gradle) never lose the default plugin portal when prepending
+        // the Google Cloud Storage Maven Central mirror.
+        if (pmRepos.isEmpty()) {
+            pmRepos.google()
+            pmRepos.gradlePluginPortal()
+            pmRepos.mavenCentral()
+        } else {
+            if (!hasRepoMatching(pmRepos, 'plugins.gradle.org')) {
+                pmRepos.gradlePluginPortal()
+            }
+            if (!hasRepoMatching(pmRepos, 'repo.maven.apache.org') &&
+                !hasRepoMatching(pmRepos, 'repo1.maven.org')) {
+                pmRepos.mavenCentral()
+            }
+        }
+        prependGoogleMirror(pmRepos)
+    } catch (Throwable ignored) {
+    }
     try {
         def drm = settings.dependencyResolutionManagement
         failOnProjectRepos = drm.repositoriesMode.get().name() == 'FAIL_ON_PROJECT_REPOS'
-        prependGoogleMirror(drm.repositories)
+        if (!drm.repositories.isEmpty()) {
+            prependGoogleMirror(drm.repositories)
+        }
     } catch (Throwable ignored) {
     }
 }
 
 gradle.beforeProject { project ->
-    prependGoogleMirror(project.buildscript.repositories)
-    if (!failOnProjectRepos) {
+    if (!project.buildscript.repositories.isEmpty()) {
+        prependGoogleMirror(project.buildscript.repositories)
+    }
+    if (!failOnProjectRepos && !project.repositories.isEmpty()) {
         prependGoogleMirror(project.repositories)
     }
 }
 
 gradle.afterProject { project ->
-    prependGoogleMirror(project.buildscript.repositories)
+    if (!project.buildscript.repositories.isEmpty()) {
+        prependGoogleMirror(project.buildscript.repositories)
+    }
+    if (!failOnProjectRepos && !project.repositories.isEmpty()) {
+        prependGoogleMirror(project.repositories)
+    }
 }
