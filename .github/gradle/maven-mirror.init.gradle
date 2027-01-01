@@ -1,0 +1,46 @@
+def gcsMirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mirrorName = 'GoogleMavenCentralMirror'
+
+def prependGoogleMirror = { repos ->
+    if (repos == null) return
+    try {
+        if (repos.findByName(mirrorName) != null) return
+        def mirror = repos.maven { repo ->
+            repo.name = mirrorName
+            repo.url = URI.create(gcsMirrorUrl)
+        }
+        try {
+            repos.remove(mirror)
+            repos.add(0, mirror)
+        } catch (Throwable ignored) {
+            if (repos.findByName(mirrorName) == null) {
+                repos.add(mirror)
+            }
+        }
+    } catch (Throwable ignored) {
+        // Leave repository container intact if locked or unsupported.
+    }
+}
+
+def failOnProjectRepos = false
+
+gradle.settingsEvaluated { settings ->
+    prependGoogleMirror(settings.pluginManagement.repositories)
+    try {
+        def drm = settings.dependencyResolutionManagement
+        failOnProjectRepos = drm.repositoriesMode.get().name() == 'FAIL_ON_PROJECT_REPOS'
+        prependGoogleMirror(drm.repositories)
+    } catch (Throwable ignored) {
+    }
+}
+
+gradle.beforeProject { project ->
+    prependGoogleMirror(project.buildscript.repositories)
+    if (!failOnProjectRepos) {
+        prependGoogleMirror(project.repositories)
+    }
+}
+
+gradle.afterProject { project ->
+    prependGoogleMirror(project.buildscript.repositories)
+}
