@@ -2,23 +2,72 @@ import 'dart:math' as math;
 import 'survey_geometry.dart';
 
 String _sanitizeDxfText(String input) {
-  return input
+  const accentMap = {
+    'à': 'a',
+    'á': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'À': 'A',
+    'Á': 'A',
+    'Â': 'A',
+    'Ä': 'A',
+    'è': 'e',
+    'é': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'È': 'E',
+    'É': 'E',
+    'Ê': 'E',
+    'Ë': 'E',
+    'ì': 'i',
+    'í': 'i',
+    'î': 'i',
+    'ï': 'i',
+    'Ì': 'I',
+    'Í': 'I',
+    'Î': 'I',
+    'Ï': 'I',
+    'ò': 'o',
+    'ó': 'o',
+    'ô': 'o',
+    'ö': 'o',
+    'Ò': 'O',
+    'Ó': 'O',
+    'Ô': 'O',
+    'Ö': 'O',
+    'ù': 'u',
+    'ú': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'Ù': 'U',
+    'Ú': 'U',
+    'Û': 'U',
+    'Ü': 'U',
+  };
+  final sb = StringBuffer();
+  for (final ch in input.split('')) {
+    sb.write(accentMap[ch] ?? ch);
+  }
+  final clean = sb
+      .toString()
       .replaceAll('\r', ' ')
       .replaceAll('\n', ' ')
       .replaceAll(RegExp(r'[^\x20-\x7E]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
+  return clean.isEmpty ? '-' : clean;
 }
 
 String _fmt(double n) {
   if (!n.isFinite) return '0.0000';
-  return n.toStringAsFixed(4);
+  final formatted = n.toStringAsFixed(4).replaceAll(',', '.');
+  return formatted == '-0.0000' ? '0.0000' : formatted;
 }
 
 String _pair(int code, Object value) => '$code\r\n$value';
 
-String _buildDxfLine(
+String buildDxfLine(
   String layer,
-  int color,
   double x1,
   double y1,
   double z1,
@@ -26,10 +75,10 @@ String _buildDxfLine(
   double y2,
   double z2,
 ) {
+  final safeLayer = _sanitizeDxfText(layer);
   return [
     _pair(0, 'LINE'),
-    _pair(8, layer),
-    _pair(62, color),
+    _pair(8, safeLayer),
     _pair(10, _fmt(x1)),
     _pair(20, _fmt(y1)),
     _pair(30, _fmt(z1)),
@@ -39,44 +88,67 @@ String _buildDxfLine(
   ].join('\r\n');
 }
 
-String _buildDxfCircle(
+String buildDxfCircle(
   String layer,
-  int color,
   double cx,
   double cy,
   double cz,
   double radius,
 ) {
+  final safeLayer = _sanitizeDxfText(layer);
+  final safeRadius = radius.isFinite && radius > 0.0 ? radius : 0.01;
   return [
     _pair(0, 'CIRCLE'),
-    _pair(8, layer),
-    _pair(62, color),
+    _pair(8, safeLayer),
     _pair(10, _fmt(cx)),
     _pair(20, _fmt(cy)),
     _pair(30, _fmt(cz)),
-    _pair(40, _fmt(radius)),
+    _pair(40, _fmt(safeRadius)),
   ].join('\r\n');
 }
 
-String _buildDxfText(
+String buildDxfArc(
   String layer,
-  int color,
+  double cx,
+  double cy,
+  double cz,
+  double radius,
+  double startAngleDeg,
+  double endAngleDeg,
+) {
+  final safeLayer = _sanitizeDxfText(layer);
+  final safeRadius = radius.isFinite && radius > 0.0 ? radius : 0.01;
+  return [
+    _pair(0, 'ARC'),
+    _pair(8, safeLayer),
+    _pair(10, _fmt(cx)),
+    _pair(20, _fmt(cy)),
+    _pair(30, _fmt(cz)),
+    _pair(40, _fmt(safeRadius)),
+    _pair(50, _fmt(startAngleDeg)),
+    _pair(51, _fmt(endAngleDeg)),
+  ].join('\r\n');
+}
+
+String buildDxfText(
+  String layer,
   double x,
   double y,
   double z,
   double height,
   String text,
 ) {
+  final safeLayer = _sanitizeDxfText(layer);
+  final safeHeight = height.isFinite && height > 0.0 ? height : 0.1;
   final clean = _sanitizeDxfText(text);
   return [
     _pair(0, 'TEXT'),
-    _pair(8, layer),
-    _pair(62, color),
+    _pair(8, safeLayer),
     _pair(10, _fmt(x)),
     _pair(20, _fmt(y)),
     _pair(30, _fmt(z)),
-    _pair(40, _fmt(height)),
-    _pair(1, clean.isEmpty ? '-' : clean),
+    _pair(40, _fmt(safeHeight)),
+    _pair(1, clean),
   ].join('\r\n');
 }
 
@@ -102,7 +174,6 @@ String buildSurveyDxfString(SurveyGeometryResult geometry) {
   final crossHalf = (span * 0.022).clamp(0.28, 1.8).toDouble();
   final textHeight = crossHalf * 0.85;
   final quotaHeight = textHeight * 0.82;
-  final pad = crossHalf * 6.0;
 
   final entities = <String>[];
 
@@ -111,9 +182,8 @@ String buildSurveyDxfString(SurveyGeometryResult geometry) {
     final dy = pt.y - pt.originY;
     if (dx * dx + dy * dy > 1e-6) {
       entities.add(
-        _buildDxfLine(
+        buildDxfLine(
           'COLLEGAMENTI',
-          8,
           pt.originX,
           pt.originY,
           pt.originZ,
@@ -128,19 +198,18 @@ String buildSurveyDxfString(SurveyGeometryResult geometry) {
   for (final st in geometry.stations) {
     final r = crossHalf * 1.2;
     entities.addAll([
-      _buildDxfLine('STAZIONI', 5, st.x - r, st.y, st.z, st.x + r, st.y, st.z),
-      _buildDxfLine('STAZIONI', 5, st.x, st.y - r, st.z, st.x, st.y + r, st.z),
-      _buildDxfCircle('STAZIONI', 5, st.x, st.y, st.z, r * 0.58),
+      buildDxfLine('STAZIONI', st.x - r, st.y, st.z, st.x + r, st.y, st.z),
+      buildDxfLine('STAZIONI', st.x, st.y - r, st.z, st.x, st.y + r, st.z),
+      buildDxfCircle('STAZIONI', st.x, st.y, st.z, r * 0.58),
     ]);
 
     final tx = st.x + r * 1.15;
     final nameY = st.y + textHeight * 0.25;
     final quotaY = st.y - quotaHeight * 1.15;
     entities.addAll([
-      _buildDxfText('STAZIONI_TESTI', 5, tx, nameY, st.z, textHeight, st.label),
-      _buildDxfText(
+      buildDxfText('STAZIONI_TESTI', tx, nameY, st.z, textHeight, st.label),
+      buildDxfText(
         'STAZIONI_TESTI',
-        5,
         tx,
         quotaY,
         st.z,
@@ -154,38 +223,19 @@ String buildSurveyDxfString(SurveyGeometryResult geometry) {
     final r = crossHalf;
     final d = r * 0.78;
     entities.addAll([
-      _buildDxfLine('PUNTI', 1, pt.x - d, pt.y - d, pt.z, pt.x + d, pt.y + d, pt.z),
-      _buildDxfLine('PUNTI', 1, pt.x - d, pt.y + d, pt.z, pt.x + d, pt.y - d, pt.z),
-      _buildDxfLine(
-        'PUNTI',
-        1,
-        pt.x - r * 0.55,
-        pt.y,
-        pt.z,
-        pt.x + r * 0.55,
-        pt.y,
-        pt.z,
-      ),
-      _buildDxfLine(
-        'PUNTI',
-        1,
-        pt.x,
-        pt.y - r * 0.55,
-        pt.z,
-        pt.x,
-        pt.y + r * 0.55,
-        pt.z,
-      ),
+      buildDxfLine('PUNTI', pt.x - d, pt.y - d, pt.z, pt.x + d, pt.y + d, pt.z),
+      buildDxfLine('PUNTI', pt.x - d, pt.y + d, pt.z, pt.x + d, pt.y - d, pt.z),
+      buildDxfLine('PUNTI', pt.x - r * 0.55, pt.y, pt.z, pt.x + r * 0.55, pt.y, pt.z),
+      buildDxfLine('PUNTI', pt.x, pt.y - r * 0.55, pt.z, pt.x, pt.y + r * 0.55, pt.z),
     ]);
 
     final tx = pt.x + r * 1.15;
     final nameY = pt.y + textHeight * 0.25;
     final quotaY = pt.y - quotaHeight * 1.15;
     entities.addAll([
-      _buildDxfText('PUNTI_TESTI', 1, tx, nameY, pt.z, textHeight, pt.label),
-      _buildDxfText(
+      buildDxfText('PUNTI_TESTI', tx, nameY, pt.z, textHeight, pt.label),
+      buildDxfText(
         'PUNTI_TESTI',
-        1,
         tx,
         quotaY,
         pt.z,
@@ -195,7 +245,7 @@ String buildSurveyDxfString(SurveyGeometryResult geometry) {
     ]);
   }
 
-  final layers = <(String name, int color)>[
+  const layers = <(String name, int color)>[
     ('0', 7),
     ('STAZIONI', 5),
     ('STAZIONI_TESTI', 5),
@@ -204,74 +254,35 @@ String buildSurveyDxfString(SurveyGeometryResult geometry) {
     ('COLLEGAMENTI', 8),
   ];
 
-  final sections = [
-    [
-      _pair(0, 'SECTION'),
-      _pair(2, 'HEADER'),
-      _pair(9, r'$ACADVER'),
-      _pair(1, 'AC1009'),
-      _pair(9, r'$INSUNITS'),
-      _pair(70, 6),
-      _pair(9, r'$EXTMIN'),
-      _pair(10, _fmt(minX - pad)),
-      _pair(20, _fmt(minY - pad)),
-      _pair(30, '0.0000'),
-      _pair(9, r'$EXTMAX'),
-      _pair(10, _fmt(maxX + pad)),
-      _pair(20, _fmt(maxY + pad)),
-      _pair(30, '0.0000'),
-      _pair(0, 'ENDSEC'),
-    ].join('\r\n'),
-    [
-      _pair(0, 'SECTION'),
-      _pair(2, 'TABLES'),
-      _pair(0, 'TABLE'),
-      _pair(2, 'LTYPE'),
-      _pair(70, 1),
-      _pair(0, 'LTYPE'),
-      _pair(2, 'CONTINUOUS'),
+  final out = <String>[
+    // 1. HEADER (R12 AC1009 minimale rigoroso)
+    _pair(0, 'SECTION'),
+    _pair(2, 'HEADER'),
+    _pair(9, r'$ACADVER'),
+    _pair(1, 'AC1009'),
+    _pair(0, 'ENDSEC'),
+    // 2. TABLES (tabella LAYER R12 esplicita)
+    _pair(0, 'SECTION'),
+    _pair(2, 'TABLES'),
+    _pair(0, 'TABLE'),
+    _pair(2, 'LAYER'),
+    _pair(70, layers.length),
+    for (final lay in layers) ...[
+      _pair(0, 'LAYER'),
+      _pair(2, lay.$1),
       _pair(70, 0),
-      _pair(3, 'Solid line'),
-      _pair(72, 65),
-      _pair(73, 0),
-      _pair(40, '0.0'),
-      _pair(0, 'ENDTAB'),
-      _pair(0, 'TABLE'),
-      _pair(2, 'LAYER'),
-      _pair(70, 6),
-      for (final lay in layers)
-        [
-          _pair(0, 'LAYER'),
-          _pair(2, lay.$1),
-          _pair(70, 0),
-          _pair(62, lay.$2),
-          _pair(6, 'CONTINUOUS'),
-        ].join('\r\n'),
-      _pair(0, 'ENDTAB'),
-      _pair(0, 'TABLE'),
-      _pair(2, 'STYLE'),
-      _pair(70, 1),
-      _pair(0, 'STYLE'),
-      _pair(2, 'STANDARD'),
-      _pair(70, 0),
-      _pair(40, '0.0'),
-      _pair(41, '1.0'),
-      _pair(50, '0.0'),
-      _pair(71, 0),
-      _pair(42, '0.2'),
-      _pair(3, 'txt'),
-      _pair(4, ''),
-      _pair(0, 'ENDTAB'),
-      _pair(0, 'ENDSEC'),
-    ].join('\r\n'),
-    [
-      _pair(0, 'SECTION'),
-      _pair(2, 'ENTITIES'),
-      ...entities,
-      _pair(0, 'ENDSEC'),
-    ].join('\r\n'),
+      _pair(62, lay.$2),
+      _pair(6, 'CONTINUOUS'),
+    ],
+    _pair(0, 'ENDTAB'),
+    _pair(0, 'ENDSEC'),
+    // 3. ENTITIES
+    _pair(0, 'SECTION'),
+    _pair(2, 'ENTITIES'),
+    ...entities,
+    _pair(0, 'ENDSEC'),
     _pair(0, 'EOF'),
   ];
 
-  return '${sections.join('\r\n')}\r\n';
+  return '${out.join('\r\n')}\r\n';
 }
